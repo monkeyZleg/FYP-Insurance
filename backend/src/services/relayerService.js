@@ -55,6 +55,33 @@ const CLAIM_REGISTRY_ABI = [
   "error InvalidServiceCharge()",
 ];
 
+// ClaimPool holds premiums and reserves as MYRT (simulated MYR stablecoin, sen).
+// depositPremium calls PolicyRegistry.recordPayment, so its errors are listed too.
+const CLAIM_POOL_ABI = [
+  "function depositPremium(uint256 policyId, uint256 amountSen, bytes32 paymentRef) external",
+  "function withdrawToBank(bytes32 holderId, uint256 amountSen, bytes32 bankRef) external",
+  "function payoutAddressOf(bytes32 holderId) external pure returns (address)",
+  "function reconciliation() external view returns (uint256 expected, uint256 actual, bool matches)",
+  "function totalPremiums() external view returns (uint256)",
+  "function totalFunded() external view returns (uint256)",
+  "function totalPaidOut() external view returns (uint256)",
+  "function totalFees() external view returns (uint256)",
+  "function totalWithdrawn() external view returns (uint256)",
+  "function feeAddress() external view returns (address)",
+  "function token() external view returns (address)",
+  "event PremiumDeposited(uint256 indexed policyId, uint256 amountSen, bytes32 paymentRef)",
+  "event PoolFunded(address indexed by, uint256 amountSen)",
+  "event ClaimPaid(uint256 indexed claimId, bytes32 indexed holderId, address payoutAddress, uint256 approvedSen, uint256 feeSen, uint256 netSen)",
+  "event Withdrawn(bytes32 indexed holderId, uint256 amountSen, bytes32 bankRef)",
+  "error ZeroAmount()",
+  "error InsufficientPool(uint256 balance, uint256 needed)",
+  "error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)",
+  "error PolicyNotFound()",
+  "error PolicyLapsedOrExpired()",
+];
+
+const MYRT_ABI = ["function balanceOf(address account) external view returns (uint256)"];
+
 /**
  * Decodes a thrown ethers ContractError against a contract's interface into
  * {code, args} (e.g. {code: "NotEligible", args: [3]}), or null if the
@@ -104,6 +131,19 @@ function getClaimRegistryReadOnly() {
   return new ethers.Contract(process.env.CLAIM_REGISTRY_ADDRESS || ethers.ZeroAddress, CLAIM_REGISTRY_ABI, provider);
 }
 
+function getClaimPool() {
+  return new ethers.Contract(process.env.CLAIM_POOL_ADDRESS || ethers.ZeroAddress, CLAIM_POOL_ABI, relayerWallet);
+}
+
+function getClaimPoolReadOnly() {
+  return new ethers.Contract(process.env.CLAIM_POOL_ADDRESS || ethers.ZeroAddress, CLAIM_POOL_ABI, provider);
+}
+
+/** MYRT token, at the address the pool reports (no separate env var needed). */
+async function getMyrtReadOnly() {
+  return new ethers.Contract(await getClaimPoolReadOnly().token(), MYRT_ABI, provider);
+}
+
 module.exports = {
   provider,
   relayerWallet,
@@ -111,5 +151,8 @@ module.exports = {
   getClaimRegistry,
   getPolicyRegistryReadOnly,
   getClaimRegistryReadOnly,
+  getClaimPool,
+  getClaimPoolReadOnly,
+  getMyrtReadOnly,
   decodeContractError,
 };

@@ -1,5 +1,5 @@
 const { ethers } = require("ethers");
-const { getPolicyRegistry, getPolicyRegistryReadOnly, decodeContractError } = require("./relayerService");
+const { getPolicyRegistry, getPolicyRegistryReadOnly, getClaimPool, decodeContractError } = require("./relayerService");
 const { PAYMENT_MODE_ENUM, POLICY_TYPE_ENUM } = require("../constants/policyPlans");
 
 class ChainError extends Error {
@@ -71,10 +71,14 @@ async function createPolicyOnChain(holderId, policyType, planId, paymentMode, in
   return { onChainPolicyId: args?.policyId?.toString(), txHash: receipt.hash };
 }
 
+/**
+ * Payment simulator: ClaimPool.depositPremium records the payment on
+ * PolicyRegistry and mints the same amount of MYRT into the pool, in one tx.
+ */
 async function recordPaymentOnChain(onChainPolicyId, amountRM) {
-  const contract = getPolicyRegistry();
+  const contract = getClaimPool();
   const refHash = randomRefHash();
-  const receipt = await callRelayer(contract, "recordPayment", [onChainPolicyId, Math.round(amountRM * 100), refHash]);
+  const receipt = await callRelayer(contract, "depositPremium", [onChainPolicyId, Math.round(amountRM * 100), refHash]);
   return { txHash: receipt.hash, refHash };
 }
 

@@ -23,6 +23,16 @@ const ClaimRegistryABI = [
   "event ClaimFlagged(uint256 indexed claimId, address indexed auditor, bytes32 findingHash)",
 ];
 
+const CLAIM_POOL_ADDRESS = process.env.NEXT_PUBLIC_CLAIM_POOL_ADDRESS || ethers.ZeroAddress;
+
+// Settlement goes through the pool so the MYRT payout moves in the same tx;
+// ClaimRegistry.settleClaim only accepts calls from the pool.
+const ClaimPoolABI = [
+  "function settleClaim(uint256 claimId, bytes32 payoutRefHash) external",
+  "function fundPool(uint256 amountSen) external",
+  "error InsufficientPool(uint256 balance, uint256 needed)",
+];
+
 // Amounts live on-chain in sen (RM x 100).
 export const toSen = (rm: number) => BigInt(Math.round(rm * 100));
 export const toRM = (sen: bigint) => Number(sen) / 100;
@@ -69,11 +79,35 @@ export function useClaimRegistry() {
     return { receipt: await tx.wait(), remarkHash };
   }
 
+  function getPool() {
+    if (!signer) throw new Error("Wallet not connected");
+    return new ethers.Contract(CLAIM_POOL_ADDRESS, ClaimPoolABI, signer);
+  }
+
+  /** Settle and pay from the ClaimPool: net to the policyholder, service charge to the insurer. */
   async function settleClaim(claimId: string | number, payoutRefHash?: string) {
-    const contract = getContract();
     const hash = payoutRefHash || randomRefHash();
-    const tx = await contract.settleClaim(claimId, hash);
-    return { receipt: await tx.wait(), payoutRefHash: hash };
+    const pool = getPool();
+    try {
+      const tx = await pool.settleClaim(claimId, hash);
+      return { receipt: await tx.wait(), payoutRefHash: hash };
+    } catch (err) {
+      // ethers doesn't always fill err.revert for estimateGas failures, so decode the raw data.
+      const data = (err as { data?: string }).data;
+      let revert: ethers.ErrorDescription | null = null;
+      try {
+        revert = data ? pool.interface.parseError(data) : null;
+      } catch {}
+      if (revert?.name === "InsufficientPool")
+        throw new Error(`Pool has RM ${toRM(revert.args[0]).toFixed(2)} but this payout needs RM ${toRM(revert.args[1]).toFixed(2)}. Fund the pool first.`);
+      throw err;
+    }
+  }
+
+  /** Admin top-up of insurer reserves (mints MYRT into the pool). */
+  async function fundPool(amountRM: number) {
+    const tx = await getPool().fundPool(toSen(amountRM));
+    return await tx.wait();
   }
 
   /** Service charge and net payout (RM) the contract would apply to this payout right now. */
@@ -104,6 +138,7 @@ export function useClaimRegistry() {
     assignVerifier,
     decideClaim,
     settleClaim,
+    fundPool,
     quoteServiceCharge,
     flagClaim,
     getClaim,

@@ -17,6 +17,9 @@ contract ClaimRegistry is AccessControl, Pausable {
     bytes32 public constant ADMIN_ROLE = keccak256("ADMIN_ROLE");
     bytes32 public constant VERIFIER_ROLE = keccak256("VERIFIER_ROLE");
     bytes32 public constant AUDITOR_ROLE = keccak256("AUDITOR_ROLE");
+    /// @dev Held by the ClaimPool only, so a claim can't be marked settled
+    ///      without its MYRT payout moving in the same transaction.
+    bytes32 public constant SETTLER_ROLE = keccak256("SETTLER_ROLE");
 
     uint256 public constant MAX_DOC_HASHES = 10;
     uint16 public constant MAX_RATE_BPS = 10000; // 100%
@@ -292,7 +295,7 @@ contract ClaimRegistry is AccessControl, Pausable {
     ///         the permanent audit trail.
     function settleClaim(uint256 claimId, bytes32 payoutRefHash)
         external
-        onlyRole(ADMIN_ROLE)
+        onlyRole(SETTLER_ROLE)
         whenNotPaused
     {
         Claim storage c = claims[claimId];

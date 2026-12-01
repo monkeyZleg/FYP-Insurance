@@ -54,6 +54,8 @@ describe("Integration: full policy + claim lifecycle", function () {
 
     await claimRegistry.grantRole(CR_RELAYER_ROLE, relayer.address);
     await claimRegistry.grantRole(ADMIN_ROLE, admin.address);
+    // In the deployed system only ClaimPool holds SETTLER_ROLE; here admin settles directly.
+    await claimRegistry.grantRole(await claimRegistry.SETTLER_ROLE(), admin.address);
     await claimRegistry.grantRole(VERIFIER_ROLE, verifier.address);
     await claimRegistry.grantRole(AUDITOR_ROLE, auditor.address);
   });

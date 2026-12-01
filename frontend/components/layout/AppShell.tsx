@@ -32,6 +32,10 @@ import {
   SignOutRegular,
   TaskListSquareLtrFilled,
   TaskListSquareLtrRegular,
+  VaultFilled,
+  VaultRegular,
+  WalletFilled,
+  WalletRegular,
 } from "@fluentui/react-icons";
 import type { UserRole } from "@/types";
 import { useRole } from "@/hooks/useRole";
@@ -69,6 +73,7 @@ const NAV: Record<UserRole, NavGroup[]> = {
         { label: "My claims", href: "/dashboard/policyholder/claims", icon: ClipboardTaskListLtrRegular, iconActive: ClipboardTaskListLtrFilled },
         { label: "New claim", href: "/dashboard/policyholder/claims/new", icon: AddCircleRegular, iconActive: AddCircleFilled },
         { label: "My documents", href: "/dashboard/policyholder/documents", icon: DocumentMultipleRegular, iconActive: DocumentMultipleFilled },
+        { label: "My payouts", href: "/dashboard/policyholder/payouts", icon: WalletRegular, iconActive: WalletFilled },
       ],
     },
   ],
@@ -87,6 +92,7 @@ const NAV: Record<UserRole, NavGroup[]> = {
       items: [
         { label: "Audit trail", href: "/dashboard/auditor", icon: ReceiptSearchRegular, iconActive: ReceiptSearchFilled },
         { label: "Hash checker", href: "/dashboard/auditor/verify", icon: FingerprintRegular, iconActive: FingerprintFilled },
+        { label: "Claim pool", href: "/dashboard/auditor/pool", icon: VaultRegular, iconActive: VaultFilled },
       ],
     },
   ],

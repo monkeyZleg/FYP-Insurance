@@ -62,8 +62,8 @@ cd frontend && npm install
 ### 2. Configure Environment
 
 Copy `.env.example` files and fill in your values:
-- `backend/.env` — `DATABASE_URL` (Aiven Service URI) and `DATABASE_CA_CERT` (path to the service's `ca.pem`), `HOLDER_ID_SALT` (pseudonymous holder ID salt — generate once, never change after policyholders register), `RELAYER_PRIVATE_KEY` (backend-held wallet that signs every policyholder action), `POLICY_REGISTRY_ADDRESS` / `CLAIM_REGISTRY_ADDRESS` (from step 4), JWT secret
-- `frontend/.env.local` — `NEXT_PUBLIC_CLAIM_REGISTRY_ADDRESS` (staff MetaMask calls)
+- `backend/.env` — `DATABASE_URL` (Aiven Service URI) and `DATABASE_CA_CERT` (path to the service's `ca.pem`), `HOLDER_ID_SALT` (pseudonymous holder ID salt — generate once, never change after policyholders register), `RELAYER_PRIVATE_KEY` (backend-held wallet that signs every policyholder action), `POLICY_REGISTRY_ADDRESS` / `CLAIM_REGISTRY_ADDRESS` / `CLAIM_POOL_ADDRESS` (from step 4), JWT secret
+- `frontend/.env.local` — `NEXT_PUBLIC_CLAIM_REGISTRY_ADDRESS` / `NEXT_PUBLIC_CLAIM_POOL_ADDRESS` (staff MetaMask calls)
 
 ### 3. Set Up Database
 
@@ -101,6 +101,10 @@ npm run deploy:local
 | Amount claimed | `claimedAmount` (sen) - the approved payout can never exceed it |
 | Verifier decision | `decideClaim` with the approved payout |
 | Service charge at payout | `settleClaim` computes the charge (default 2%, min RM 10, max RM 200) and stores payout, charge and net; admin can change it with `setServiceCharge` |
+| Simulated MYR stablecoin (MYRT) | ERC-20, 2 decimals (1 unit = 1 sen), 1 MYRT = RM 1 by rule; local network only, no real value |
+| Claim pool | `ClaimPool.depositPremium` records the payment and mints MYRT into the pool in one tx; admin `fundPool` adds reserves; admin `ClaimPool.settleClaim` settles on ClaimRegistry (only the pool holds `SETTLER_ROLE`) and pays net to the policyholder, fee to the insurer, or reverts if the pool is short |
+| Policyholder payouts | Each holder gets a receive-only address derived from their holderId (no private key exists, no MetaMask needed); "withdraw to bank" burns the tokens via the relayer |
+| Reconciliation | `ClaimPool.reconciliation()`: premiums + funding − payouts − fees vs the pool's real MYRT balance; shown on the auditor's Claim pool page with a solvency check |
 | Audit trail | Every step emits an event; auditors can `flagClaim` |
 
 Existing database: run `database/migrate-chain-v2.sql` once.

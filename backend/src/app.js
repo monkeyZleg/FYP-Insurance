@@ -8,6 +8,7 @@ const documentRoutes = require("./routes/documentRoutes");
 const blockchainRoutes = require("./routes/blockchainRoutes");
 const policyRoutes = require("./routes/policyRoutes");
 const ekycRoutes = require("./routes/ekycRoutes");
+const poolRoutes = require("./routes/poolRoutes");
 
 const app = express();
 app.use(cors());
@@ -24,6 +25,7 @@ app.use("/api/documents", documentRoutes);
 app.use("/api/blockchain", blockchainRoutes);
 app.use("/api/policies", policyRoutes);
 app.use("/api/ekyc", ekycRoutes);
+app.use("/api/pool", poolRoutes);
 
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });

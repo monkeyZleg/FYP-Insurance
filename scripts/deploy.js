@@ -67,11 +67,40 @@ async function main() {
   console.log("Granted AUDITOR_ROLE (ClaimRegistry) to:", auditorSigner.address);
 
   // ---------------------------------------------------------------
+  // 4b. MYRT (simulated MYR stablecoin) + ClaimPool. The pool mints
+  //     premiums, records them on PolicyRegistry and is the only
+  //     contract allowed to settle claims. Service charges go to the
+  //     deployer (insurer) until admin calls setFeeAddress.
+  // ---------------------------------------------------------------
+  const myrt = await (await hre.ethers.getContractFactory("MYRT")).deploy();
+  await myrt.waitForDeployment();
+  const myrtAddress = await myrt.getAddress();
+  const pool = await (await hre.ethers.getContractFactory("ClaimPool")).deploy(
+    myrtAddress,
+    policyRegistryAddress,
+    claimRegistryAddress,
+    deployer.address
+  );
+  await pool.waitForDeployment();
+  const poolAddress = await pool.getAddress();
+  console.log("MYRT deployed:", myrtAddress);
+  console.log("ClaimPool deployed:", poolAddress);
+
+  await (await myrt.grantRole(await myrt.MINTER_ROLE(), poolAddress)).wait();
+  await (await policyRegistry.grantRole(PR_RELAYER_ROLE, poolAddress)).wait();
+  await (await claimRegistry.grantRole(await claimRegistry.SETTLER_ROLE(), poolAddress)).wait();
+  await (await pool.grantRole(await pool.RELAYER_ROLE(), relayerAddress)).wait();
+  await (await pool.grantRole(await pool.ADMIN_ROLE(), adminSigner.address)).wait();
+  console.log("Wired ClaimPool: MYRT minter, PolicyRegistry relayer, ClaimRegistry settler");
+
+  // ---------------------------------------------------------------
   // 5. Summary
   // ---------------------------------------------------------------
   console.log("\n================ Deployment summary ================");
   console.log("PolicyRegistry: ", policyRegistryAddress);
   console.log("ClaimRegistry:  ", claimRegistryAddress);
+  console.log("MYRT:           ", myrtAddress);
+  console.log("ClaimPool:      ", poolAddress);
   console.log("------------------------------------------------------");
   console.log("Deployer (DEFAULT_ADMIN_ROLE on both contracts):", deployer.address);
   console.log("Relayer (RELAYER_ROLE on both contracts):       ", relayerAddress);
@@ -95,6 +124,8 @@ async function main() {
     deployedAt: new Date().toISOString(),
     PolicyRegistry: policyRegistryAddress,
     ClaimRegistry: claimRegistryAddress,
+    MYRT: myrtAddress,
+    ClaimPool: poolAddress,
     accounts: {
       deployer: deployer.address,
       relayer: relayerAddress,
@@ -112,9 +143,11 @@ async function main() {
   console.log("\n--- backend/.env ---");
   console.log(`POLICY_REGISTRY_ADDRESS=${policyRegistryAddress}`);
   console.log(`CLAIM_REGISTRY_ADDRESS=${claimRegistryAddress}`);
+  console.log(`CLAIM_POOL_ADDRESS=${poolAddress}`);
   console.log("\n--- frontend/.env.local ---");
   console.log(`NEXT_PUBLIC_POLICY_REGISTRY_ADDRESS=${policyRegistryAddress}`);
   console.log(`NEXT_PUBLIC_CLAIM_REGISTRY_ADDRESS=${claimRegistryAddress}`);
+  console.log(`NEXT_PUBLIC_CLAIM_POOL_ADDRESS=${poolAddress}`);
 
   if (hre.network.name === "hardhat") {
     console.warn(

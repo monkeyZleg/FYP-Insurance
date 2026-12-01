@@ -16,7 +16,9 @@ import type { Claim, User } from "@/types";
 
 export default function AssignClaimsPage() {
   const { token } = useRole();
-  const { assignVerifier, settleClaim } = useClaimRegistry();
+  const { assignVerifier, settleClaim, fundPool } = useClaimRegistry();
+  const [poolBalance, setPoolBalance] = useState<number | null>(null);
+  const [fundAmount, setFundAmount] = useState("");
   const [view, setView] = useState<"assign" | "settle">("assign");
   const [claims, setClaims] = useState<Claim[]>([]);
   const [approvedClaims, setApprovedClaims] = useState<Claim[]>([]);
@@ -47,7 +49,29 @@ export default function AssignClaimsPage() {
       setClaims([]);
       setApprovedClaims([]);
     }
+    apiFetch("/api/pool/summary", {}, token)
+      .then((p) => setPoolBalance(p.actualBalanceRM))
+      .catch(() => setPoolBalance(null));
   }
+
+  async function handleFund() {
+    const amount = Number(fundAmount);
+    if (!(amount > 0)) return;
+    setProcessing(true);
+    setError("");
+    try {
+      await fundPool(amount);
+      setFundAmount("");
+      await loadClaims();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Funding failed");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  const pendingPayout = approvedClaims.reduce((sum, c) => sum + (c.approved_payout || 0), 0);
+  const rm = (n: number) => `RM ${n.toLocaleString("en-MY", { minimumFractionDigits: 2 })}`;
 
   async function assignOne(claim: Claim, verifierId: string) {
     const verifier = verifiers.find((v) => v.id === verifierId);
@@ -119,7 +143,7 @@ export default function AssignClaimsPage() {
         description={
           view === "assign"
             ? "Route new claims to a verifier. Each assignment is a transaction from your wallet."
-            : "Settle approved claims. The contract works out the service charge and net payout and records them on-chain."
+            : "Settle approved claims. The claim pool pays the net amount in MYRT to the policyholder and the service charge to the insurer, in one transaction."
         }
       />
 
@@ -242,6 +266,28 @@ export default function AssignClaimsPage() {
 
       {view === "settle" && (
         <div className="card enter enter-2 overflow-hidden">
+          <div className="flex flex-wrap items-center gap-3 border-b border-[var(--divider-stroke)] px-4 py-2.5">
+            <span className="t-body text-fg-2 tabular-nums">
+              Claim pool <strong className="text-fg">{poolBalance == null ? "—" : rm(poolBalance)}</strong> MYRT · awaiting payout{" "}
+              <strong className={poolBalance != null && pendingPayout > poolBalance ? "text-[var(--critical)]" : "text-fg"}>{rm(pendingPayout)}</strong>
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                className="textbox w-[140px]"
+                placeholder="Amount (RM)"
+                aria-label="Amount to add to the pool, in RM"
+                value={fundAmount}
+                onChange={(e) => setFundAmount(e.target.value)}
+              />
+              <button onClick={handleFund} disabled={!(Number(fundAmount) > 0) || processing} className="btn">
+                Fund pool
+              </button>
+            </div>
+          </div>
           {approvedClaims.length === 0 ? (
             <EmptyState icon={MoneyHandRegular} title="No approved claims awaiting settlement" body="Claims appear here once a verifier approves them." />
           ) : (
