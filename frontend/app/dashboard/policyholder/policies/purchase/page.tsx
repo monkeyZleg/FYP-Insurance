@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRole } from "@/hooks/useRole";
+import { apiFetchAuth } from "@/lib/api";
 import { POLICY_TYPE_CONFIG, PLAN_META } from "@/constants/policyPlans";
 import {
   canRenew,
@@ -24,6 +25,7 @@ import {
   CheckmarkRegular,
   LockClosedRegular,
   PaymentRegular,
+  ShieldCheckmarkRegular,
 } from "@fluentui/react-icons";
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
@@ -51,11 +53,15 @@ function PurchaseFlow() {
   const [error, setError] = useState("");
   const [resultPolicy, setResultPolicy] = useState<PolicyRow | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [ekycVerified, setEkycVerified] = useState(false);
 
   useEffect(() => {
     if (!token) return;
     (async () => {
       try {
+        // The backend refuses payments until eKYC is verified; say so up front.
+        const ekyc = await apiFetchAuth("/api/ekyc/me", {}, token).catch(() => null);
+        setEkycVerified(Boolean(ekyc?.verified));
         if (planId) {
           const plans = await listPlans();
 
@@ -78,6 +84,20 @@ function PurchaseFlow() {
 
   if (!token) return <EmptyState icon={LockClosedRegular} title="Please log in to continue." />;
   if (!loaded) return <PurchaseSkeleton />;
+  if (!ekycVerified) {
+    return (
+      <EmptyState
+        icon={ShieldCheckmarkRegular}
+        title="Verify your identity first"
+        body="You need a verified eKYC (MyKad + selfie) before you can buy, renew or pay for a policy."
+        action={
+          <Link href="/dashboard/policyholder/ekyc" className="btn btn-accent">
+            Go to eKYC
+          </Link>
+        }
+      />
+    );
+  }
 
   if (!plan && !renewId && !payId) {
     return (

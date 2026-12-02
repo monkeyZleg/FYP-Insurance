@@ -1,5 +1,5 @@
 const db = require("../services/db");
-const { runChecks, maskIc, hashIc } = require("../services/ekycService");
+const { runChecks, matchFace, maskIc, hashIc } = require("../services/ekycService");
 
 // Never send the image bytes in a listing.
 const SUMMARY = `
@@ -30,18 +30,25 @@ async function submitEkyc(req, res) {
   });
   if (errors.length) return res.status(400).json({ error: errors[0], errors, checks });
 
-  // Demo shortcut: with EKYC_AUTO_APPROVE=true a submission that passes every
-  // automatic check (including the name match) is verified straight away.
-  const autoApprove = process.env.EKYC_AUTO_APPROVE === "true" && checks.nameMatchesAccount;
+  // AI face match: the face on the IC against the selfie (DeepFace).
+  const face = await matchFace(files.icFront, files.selfie);
+  if (face.noFace)
+    return res.status(400).json({ error: `No face found in the ${face.noFace}. Retake it in good light, facing the camera.`, checks });
+  checks.faceMatch = face.error ? { error: face.error } : face;
+
+  // Same face + name matches the account: verified. Different face: rejected
+  // (they may resubmit). AI unavailable or a name mismatch: an admin decides.
+  const status = face.error ? "pending" : !face.verified ? "rejected" : checks.nameMatchesAccount ? "verified" : "pending";
+  const rejectReason = status === "rejected" ? "The selfie does not match the face on your MyKad (AI face match)." : null;
 
   try {
     const row = await db.one(
       `INSERT INTO ekyc_submissions
          (user_id, full_name, ic_number_masked, ic_hash, date_of_birth, gender,
           ic_front, ic_front_mime, ic_front_hash, ic_back, ic_back_mime, ic_back_hash,
-          selfie, selfie_mime, selfie_hash, checks, status, reviewed_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
-       RETURNING id, status`,
+          selfie, selfie_mime, selfie_hash, checks, status, reject_reason, reviewed_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+       RETURNING id, status, reject_reason`,
       [
         req.user.userId,
         fullName.trim(),
@@ -59,8 +66,9 @@ async function submitEkyc(req, res) {
         files.selfie.mimetype,
         hashes.selfie,
         checks,
-        autoApprove ? "verified" : "pending",
-        autoApprove ? new Date() : null,
+        status,
+        rejectReason,
+        status === "pending" ? null : new Date(),
       ]
     );
     res.status(201).json({ submission: row, checks });

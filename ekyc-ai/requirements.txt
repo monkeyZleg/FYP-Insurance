@@ -1,0 +1,3 @@
+# DeepFace with its built-in REST API (Flask). tf-keras is needed by TensorFlow 2.16+.
+deepface[api]==0.0.105
+tf-keras

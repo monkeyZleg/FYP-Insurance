@@ -73,6 +73,10 @@ The database is the Aiven for PostgreSQL service `fyp-insurance-pg` (Developer p
 
 The older `migrate-*.sql` files were for the previous Supabase database and are not needed on Aiven.
 
+### 3b. Start the eKYC face-match service
+
+eKYC compares the selfie with the MyKad photo using [DeepFace](https://github.com/serengil/deepface) (Python). Policyholders must pass eKYC before they can buy, renew or pay for a policy. See `ekyc-ai/README.md` to run it on port 5005, then set `DEEPFACE_URL` and `DEEPFACE_AUTH_TOKEN` in `backend/.env`.
+
 ### 4. Compile & Deploy Contracts
 
 ```bash

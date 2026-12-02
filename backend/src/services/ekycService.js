@@ -124,10 +124,45 @@ function runChecks({ fullName, icNumber, accountName, files }) {
     // Not a hard failure: the admin decides, e.g. for a nickname on the account.
     nameMatchesAccount: nameScore >= 0.8,
     imagesOk: !errors.some((e) => /photo|Selfie|selfie/.test(e)),
-    faceMatch: "manual review (simulated)",
   };
 
   return { errors, checks, parsed, hashes };
 }
 
-module.exports = { parseMyKad, ageOn, maskIc, hashIc, nameMatchScore, runChecks, ALLOWED_MIME, MAX_FILE_BYTES };
+/**
+ * Compare the face on the IC with the selfie using DeepFace (open-source
+ * Python face recognition), which runs as its own REST API: see ekyc-ai/README.md.
+ * Returns { verified, distance, threshold, model }, { noFace: <label> } when a
+ * photo has no detectable face, or { error } when the service can't answer.
+ */
+async function matchFace(icFront, selfie) {
+  const url = process.env.DEEPFACE_URL;
+  if (!url) return { error: "DEEPFACE_URL is not set" };
+
+  const form = new FormData();
+  form.append("img1", new Blob([icFront.buffer], { type: icFront.mimetype }), "ic-front");
+  form.append("img2", new Blob([selfie.buffer], { type: selfie.mimetype }), "selfie");
+  // ArcFace + RetinaFace: RetinaFace finds the small face printed on the card.
+  form.append("model_name", "ArcFace");
+  form.append("detector_backend", "retinaface");
+  const token = process.env.DEEPFACE_AUTH_TOKEN;
+
+  try {
+    const res = await fetch(`${url.replace(/\/$/, "")}/verify`, {
+      method: "POST",
+      body: form,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: AbortSignal.timeout(60_000),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) return { verified: body.verified, distance: body.distance, threshold: body.threshold, model: body.model };
+
+    const msg = String(body.error || body.exception || body.message || `HTTP ${res.status}`);
+    if (/could not be detected/i.test(msg)) return { noFace: /processing img1_path/.test(msg) ? "IC front photo" : "selfie" };
+    return { error: msg.split("\n")[0] }; // drop the Python traceback
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+module.exports = { parseMyKad, ageOn, maskIc, hashIc, nameMatchScore, runChecks, matchFace, ALLOWED_MIME, MAX_FILE_BYTES };

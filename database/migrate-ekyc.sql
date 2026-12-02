@@ -3,9 +3,10 @@
 --
 -- A policyholder submits their MyKad number, a photo of the front (and
 -- optionally back) of the card and a selfie. The backend runs automatic
--- checks (IC format, date of birth, age >= 18, name match, image checks);
--- an admin then compares the selfie with the IC photo and verifies or
--- rejects. Face matching / liveness is simulated by that manual review.
+-- checks (IC format, date of birth, age >= 18, name match, image checks)
+-- and an AI face match of the selfie against the IC photo (DeepFace, see
+-- ekyc-ai/README.md). The result is kept in checks.faceMatch; an admin
+-- decides only when the name doesn't match or the AI service is down.
 --
 -- Like claims, identity data stays off-chain: a public chain can't delete
 -- personal data (PDPA). The full IC number is never stored — only a masked

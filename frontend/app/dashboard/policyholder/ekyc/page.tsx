@@ -118,7 +118,7 @@ export default function EkycPage() {
             )}
             {submission.status === "pending" && (
               <InfoBar severity="info" title="Under review">
-                Automatic checks passed. An admin is comparing your selfie with your IC photo.
+                Automatic checks passed. An admin will review your submission shortly.
               </InfoBar>
             )}
             {submission.status === "rejected" && (
@@ -196,7 +196,7 @@ export default function EkycPage() {
           </div>
 
           <button type="submit" disabled={submitting} className="btn btn-accent btn-lg btn-block">
-            {submitting ? "Submitting…" : "Submit for verification"}
+            {submitting ? "Matching your selfie with your MyKad…" : "Submit for verification"}
           </button>
         </form>
       )}
