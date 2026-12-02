@@ -59,15 +59,20 @@ def verify():
         return {"error": str(e)}, 400
 
     started = time.time()
+    step = lambda name: print(f"  {name}: {time.time() - started:.1f}s", flush=True)
+    print(f"verify: request received (card {ic.shape[1]}x{ic.shape[0]}, selfie {selfie.shape[1]}x{selfie.shape[0]})", flush=True)
     # ~1000 px wide: small card photos OCR far better enlarged, big ones are slow on CPU.
     scale = 1000 / ic.shape[1]
     ic = cv2.resize(ic, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA)
     ocr = reader.readtext(ic, detail=0)
+    step(f"OCR done {ocr}")
 
     if not faces(ic):
         return {"ocr": ocr, "noFace": "ic"}
     # Anti-spoofing only on the selfie: the card's face is a printed photo by design.
+    step("card face found")
     live = faces(selfie, anti_spoofing=True)
+    step("selfie face + liveness done")
     if not live:
         return {"ocr": ocr, "noFace": "selfie"}
 
