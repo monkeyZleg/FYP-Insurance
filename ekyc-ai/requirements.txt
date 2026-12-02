@@ -1,7 +1,0 @@
-# DeepFace: face match + anti-spoofing (anti-spoofing needs torch, which EasyOCR installs).
-deepface==0.0.105
-tf-keras
-# EasyOCR: reads the IC number and name off the MyKad photo.
-easyocr
-flask
-python-dotenv

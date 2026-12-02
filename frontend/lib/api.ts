@@ -3,8 +3,7 @@ const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 async function handle(res: Response) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: "Request failed" }));
-    // body: the parsed error JSON, for callers that need more than the message.
-    throw Object.assign(new Error(err.message || err.error || "Request failed"), { body: err });
+    throw new Error(err.message || err.error || "Request failed");
   }
   return res.json();
 }
