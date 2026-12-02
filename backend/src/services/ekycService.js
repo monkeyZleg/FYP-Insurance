@@ -167,7 +167,7 @@ async function verifyIdentity(icFront, selfie) {
       method: "POST",
       body: form,
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(180_000), // CPU-only laptops can take a while
     });
     const body = await res.json().catch(() => ({}));
     return res.ok ? body : { error: body.error || `HTTP ${res.status}` };

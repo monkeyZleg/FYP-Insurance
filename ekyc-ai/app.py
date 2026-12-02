@@ -8,6 +8,7 @@ POST /verify  multipart: ic (MyKad front), selfie
   400/401 {"error": ...}
 """
 import os
+import time
 
 import cv2
 import easyocr
@@ -22,6 +23,12 @@ DETECTOR = "retinaface"  # finds the small face printed on the card
 
 app = Flask(__name__)
 reader = easyocr.Reader(["en"], gpu=False, verbose=False)
+# Load (and on first run download) every model now, not during a user's request.
+print("Loading face models...", flush=True)
+DeepFace.build_model(task="face_detector", model_name=DETECTOR)
+DeepFace.build_model(task="facial_recognition", model_name="ArcFace")
+DeepFace.build_model(task="spoofing", model_name="Fasnet")
+print("Models ready.", flush=True)
 
 
 def read_image(name):
@@ -51,9 +58,11 @@ def verify():
     except ValueError as e:
         return {"error": str(e)}, 400
 
-    # Phone photos of a card are small; OCR reads them far better at ~1000 px wide.
-    scale = max(1.0, 1000 / ic.shape[1])
-    ocr = reader.readtext(cv2.resize(ic, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC), detail=0)
+    started = time.time()
+    # ~1000 px wide: small card photos OCR far better enlarged, big ones are slow on CPU.
+    scale = 1000 / ic.shape[1]
+    ic = cv2.resize(ic, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA)
+    ocr = reader.readtext(ic, detail=0)
 
     if not faces(ic):
         return {"ocr": ocr, "noFace": "ic"}
@@ -63,6 +72,7 @@ def verify():
         return {"ocr": ocr, "noFace": "selfie"}
 
     face = DeepFace.verify(ic, selfie, model_name="ArcFace", detector_backend=DETECTOR)
+    print(f"verify: {time.time() - started:.1f}s, match={face['verified']}, live={live[0]['is_real']}", flush=True)
     return {
         "ocr": ocr,
         "face": {k: face[k] for k in ("verified", "distance", "threshold", "model")},
