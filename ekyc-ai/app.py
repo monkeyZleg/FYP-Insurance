@@ -7,13 +7,14 @@ POST /verify  multipart: ic (MyKad front), selfie
   200 {"ocr": [lines], "noFace": "ic" | "selfie"}
   400/401 {"error": ...}
 """
+import faulthandler
 import os
 import time
 
 import cv2
-import easyocr
 import numpy as np
-from deepface import DeepFace
+from deepface import DeepFace  # TensorFlow first, then PyTorch (EasyOCR)
+import easyocr
 from dotenv import load_dotenv
 from flask import Flask, request
 
@@ -28,6 +29,11 @@ print("Loading face models...", flush=True)
 DeepFace.build_model(task="face_detector", model_name=DETECTOR)
 DeepFace.build_model(task="facial_recognition", model_name="ArcFace")
 DeepFace.build_model(task="spoofing", model_name="Fasnet")
+# Same order as a real check (OCR, then face detection) so a TensorFlow/PyTorch clash shows here.
+print("Self-test...", flush=True)
+blank = np.full((300, 470, 3), 255, np.uint8)
+reader.readtext(blank, detail=0)
+DeepFace.extract_faces(blank, detector_backend=DETECTOR, enforce_detection=False)
 print("Models ready.", flush=True)
 
 
@@ -59,6 +65,7 @@ def verify():
         return {"error": str(e)}, 400
 
     started = time.time()
+    faulthandler.dump_traceback_later(60)  # if a check hangs, print where
     step = lambda name: print(f"  {name}: {time.time() - started:.1f}s", flush=True)
     print(f"verify: request received (card {ic.shape[1]}x{ic.shape[0]}, selfie {selfie.shape[1]}x{selfie.shape[0]})", flush=True)
     # ~1000 px wide: small card photos OCR far better enlarged, big ones are slow on CPU.
@@ -68,15 +75,18 @@ def verify():
     step(f"OCR done {ocr}")
 
     if not faces(ic):
+        faulthandler.cancel_dump_traceback_later()
         return {"ocr": ocr, "noFace": "ic"}
     # Anti-spoofing only on the selfie: the card's face is a printed photo by design.
     step("card face found")
     live = faces(selfie, anti_spoofing=True)
     step("selfie face + liveness done")
     if not live:
+        faulthandler.cancel_dump_traceback_later()
         return {"ocr": ocr, "noFace": "selfie"}
 
     face = DeepFace.verify(ic, selfie, model_name="ArcFace", detector_backend=DETECTOR)
+    faulthandler.cancel_dump_traceback_later()
     print(f"verify: {time.time() - started:.1f}s, match={face['verified']}, live={live[0]['is_real']}", flush=True)
     return {
         "ocr": ocr,
@@ -92,4 +102,5 @@ def health():
 
 
 if __name__ == "__main__":
-    app.run(port=int(os.getenv("PORT", "5005")))
+    # One request at a time on the main thread, the thread that loaded the models.
+    app.run(port=int(os.getenv("PORT", "5005")), threaded=False)
