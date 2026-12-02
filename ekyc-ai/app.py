@@ -8,33 +8,25 @@ POST /verify  multipart: ic (MyKad front), selfie
   400/401 {"error": ...}
 """
 import faulthandler
+import multiprocessing
 import os
 import time
+from concurrent.futures import ProcessPoolExecutor
 
 import cv2
 import numpy as np
-from deepface import DeepFace  # TensorFlow first, then PyTorch (EasyOCR)
-import easyocr
 from dotenv import load_dotenv
 from flask import Flask, request
+
+import ocr_worker
 
 load_dotenv()
 TOKEN = os.getenv("DEEPFACE_AUTH_TOKEN")
 DETECTOR = "retinaface"  # finds the small face printed on the card
 
 app = Flask(__name__)
-reader = easyocr.Reader(["en"], gpu=False, verbose=False)
-# Load (and on first run download) every model now, not during a user's request.
-print("Loading face models...", flush=True)
-DeepFace.build_model(task="face_detector", model_name=DETECTOR)
-DeepFace.build_model(task="facial_recognition", model_name="ArcFace")
-DeepFace.build_model(task="spoofing", model_name="Fasnet")
-# Same order as a real check (OCR, then face detection) so a TensorFlow/PyTorch clash shows here.
-print("Self-test...", flush=True)
-blank = np.full((300, 470, 3), 255, np.uint8)
-reader.readtext(blank, detail=0)
-DeepFace.extract_faces(blank, detector_backend=DETECTOR, enforce_detection=False)
-print("Models ready.", flush=True)
+ocr_pool = None  # started in __main__ below
+BLANK = np.full((300, 470, 3), 255, np.uint8)
 
 
 def read_image(name):
@@ -49,6 +41,8 @@ def read_image(name):
 
 def faces(img, **kw):
     """Faces DeepFace finds in img, or [] when there are none."""
+    from deepface import DeepFace
+
     try:
         return DeepFace.extract_faces(img, detector_backend=DETECTOR, **kw)
     except ValueError:  # FaceNotDetected
@@ -57,6 +51,8 @@ def faces(img, **kw):
 
 @app.post("/verify")
 def verify():
+    from deepface import DeepFace
+
     if TOKEN and request.headers.get("Authorization") != f"Bearer {TOKEN}":
         return {"error": "Invalid or missing authentication token"}, 401
     try:
@@ -71,7 +67,7 @@ def verify():
     # ~1000 px wide: small card photos OCR far better enlarged, big ones are slow on CPU.
     scale = 1000 / ic.shape[1]
     ic = cv2.resize(ic, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA)
-    ocr = reader.readtext(ic, detail=0)
+    ocr = ocr_pool.submit(ocr_worker.read, ic).result()
     step(f"OCR done {ocr}")
 
     if not faces(ic):
@@ -102,5 +98,19 @@ def health():
 
 
 if __name__ == "__main__":
+    # OCR runs on PyTorch in its own process: on Windows, TensorFlow (DeepFace)
+    # hangs once PyTorch has run in the same process. "spawn" as on Windows.
+    print("Loading OCR...", flush=True)
+    ocr_pool = ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"), initializer=ocr_worker.load)
+    ocr_pool.submit(ocr_worker.read, BLANK).result()
+
+    from deepface import DeepFace
+
+    print("Loading face models...", flush=True)
+    DeepFace.build_model(task="face_detector", model_name=DETECTOR)
+    DeepFace.build_model(task="facial_recognition", model_name="ArcFace")
+    DeepFace.build_model(task="spoofing", model_name="Fasnet")
+    DeepFace.extract_faces(BLANK, detector_backend=DETECTOR, enforce_detection=False)
+    print("Models ready.", flush=True)
     # One request at a time on the main thread, the thread that loaded the models.
     app.run(port=int(os.getenv("PORT", "5005")), threaded=False)
