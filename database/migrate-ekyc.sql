@@ -2,11 +2,10 @@
 -- Run once against an existing database; fresh installs get this from schema.sql.
 --
 -- A policyholder submits their MyKad number, a photo of the front (and
--- optionally back) of the card and a selfie. The backend runs automatic
--- checks (IC format, date of birth, age >= 18, name match, image checks)
--- and an AI face match of the selfie against the IC photo (DeepFace, see
--- ekyc-ai/README.md). The result is kept in checks.faceMatch; an admin
--- decides only when the name doesn't match or the AI service is down.
+-- optionally back) of the card and a live selfie. The backend checks the IC
+-- format and age, then the AI service (ekyc-ai/app.py) reads the IC number
+-- and name off the card (OCR), checks the selfie is live and matches the
+-- card's face. Decided on the spot: only verified submissions are stored.
 --
 -- Like claims, identity data stays off-chain: a public chain can't delete
 -- personal data (PDPA). The full IC number is never stored — only a masked

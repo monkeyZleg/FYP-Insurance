@@ -1,5 +1,5 @@
 const db = require("../services/db");
-const { runChecks, matchFace, maskIc, hashIc } = require("../services/ekycService");
+const { runChecks, verifyIdentity, readIcNumber, nameMatchScore, maskIc, hashIc } = require("../services/ekycService");
 
 // Never send the image bytes in a listing.
 const SUMMARY = `
@@ -9,46 +9,60 @@ const SUMMARY = `
          json_build_object('full_name', u.full_name, 'email', u.email) AS account
   FROM ekyc_submissions e JOIN users u ON u.id = e.user_id`;
 
-/** POST /api/ekyc — policyholder submits IC details + photos (multipart). */
+const formatIc = (d) => `${d.slice(0, 6)}-${d.slice(6, 8)}-${d.slice(8)}`;
+
+/**
+ * POST /api/ekyc — policyholder submits IC details, MyKad photos and a live
+ * selfie (multipart). Decided on the spot by the AI service, no admin review:
+ * the IC number and name read off the card must match what was typed, the
+ * selfie must be a live face matching the card's photo. Only a verified
+ * submission is saved; a failed one is answered 422 and nothing is stored.
+ */
 async function submitEkyc(req, res) {
   const { fullName, icNumber } = req.body;
   const f = req.files || {};
   const files = { icFront: f.icFront?.[0], icBack: f.icBack?.[0], selfie: f.selfie?.[0] };
 
-  const live = await db.one(
-    "SELECT status FROM ekyc_submissions WHERE user_id = $1 AND status IN ('pending','verified')",
-    [req.user.userId]
-  );
-  if (live) return res.status(409).json({ error: `Your eKYC is already ${live.status}` });
+  const done = await db.one("SELECT 1 FROM ekyc_submissions WHERE user_id = $1 AND status = 'verified'", [req.user.userId]);
+  if (done) return res.status(409).json({ error: "Your eKYC is already verified" });
 
   const account = await db.one("SELECT full_name FROM users WHERE id = $1", [req.user.userId]);
-  const { errors, checks, parsed, hashes } = runChecks({
-    fullName,
-    icNumber,
-    accountName: account?.full_name,
-    files,
-  });
+  const { errors, checks, parsed, hashes } = runChecks({ fullName, icNumber, accountName: account?.full_name, files });
   if (errors.length) return res.status(400).json({ error: errors[0], errors, checks });
 
-  // AI face match: the face on the IC against the selfie (DeepFace).
-  const face = await matchFace(files.icFront, files.selfie);
-  if (face.noFace)
-    return res.status(400).json({ error: `No face found in the ${face.noFace}. Retake it in good light, facing the camera.`, checks });
-  checks.faceMatch = face.error ? { error: face.error } : face;
+  const ai = await verifyIdentity(files.icFront, files.selfie);
+  if (ai.error)
+    return res.status(503).json({ error: `The identity check service is unavailable (${ai.error}). Please try again shortly.` });
 
-  // Same face + name matches the account: verified. Different face: rejected
-  // (they may resubmit). AI unavailable or a name mismatch: an admin decides.
-  const status = face.error ? "pending" : !face.verified ? "rejected" : checks.nameMatchesAccount ? "verified" : "pending";
-  const rejectReason = status === "rejected" ? "The selfie does not match the face on your MyKad (AI face match)." : null;
+  const failures = [];
+  const icOnCard = readIcNumber(ai.ocr);
+  if (!icOnCard)
+    failures.push({ code: "ic_number", message: "We couldn't read the IC number on your MyKad photo. Retake it sharp, flat and without glare." });
+  else if (icOnCard !== parsed.digits)
+    failures.push({ code: "ic_number", message: `The IC number on your MyKad (${formatIc(icOnCard)}) doesn't match the number you entered.` });
+  if (nameMatchScore(fullName, ai.ocr.join(" ")) < 0.8)
+    failures.push({ code: "name", message: "The name on your MyKad doesn't match the name you entered." });
+  if (ai.noFace === "ic") failures.push({ code: "no_face_ic", message: "No face found on your MyKad photo. Retake it so the photo on the card is clear." });
+  if (ai.noFace === "selfie") failures.push({ code: "no_face_selfie", message: "No face found in your face scan. Centre your face in good light." });
+  if (ai.face && !ai.live)
+    failures.push({ code: "spoof", message: "Your face scan doesn't look like a live person. Scan your real face, not a photo or a screen." });
+  if (ai.face && !ai.face.verified) failures.push({ code: "face", message: "Your face scan doesn't match the photo on your MyKad." });
+  if (failures.length) return res.status(422).json({ error: failures[0].message, failures });
+
+  checks.ocr = { icNumberMatches: true, nameMatches: true };
+  checks.faceMatch = ai.face;
+  checks.liveness = { live: ai.live, score: ai.liveScore };
 
   try {
+    // Leftovers from the old admin-review flow would block the unique index.
+    await db.query("DELETE FROM ekyc_submissions WHERE user_id = $1 AND status <> 'verified'", [req.user.userId]);
     const row = await db.one(
       `INSERT INTO ekyc_submissions
          (user_id, full_name, ic_number_masked, ic_hash, date_of_birth, gender,
           ic_front, ic_front_mime, ic_front_hash, ic_back, ic_back_mime, ic_back_hash,
-          selfie, selfie_mime, selfie_hash, checks, status, reject_reason, reviewed_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
-       RETURNING id, status, reject_reason`,
+          selfie, selfie_mime, selfie_hash, checks, status, reviewed_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'verified',now())
+       RETURNING id, status`,
       [
         req.user.userId,
         fullName.trim(),
@@ -66,9 +80,6 @@ async function submitEkyc(req, res) {
         files.selfie.mimetype,
         hashes.selfie,
         checks,
-        status,
-        rejectReason,
-        status === "pending" ? null : new Date(),
       ]
     );
     res.status(201).json({ submission: row, checks });

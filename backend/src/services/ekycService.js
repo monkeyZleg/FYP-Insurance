@@ -66,12 +66,31 @@ const nameTokens = (s) =>
     .split(/\s+/)
     .filter(Boolean);
 
-/** Share of the IC name's words that appear in the account name (0..1). */
-function nameMatchScore(icName, accountName) {
-  const a = nameTokens(icName);
-  const b = new Set(nameTokens(accountName));
+/** Levenshtein distance, to forgive OCR misreads like SEBASTIAN -> SEBASTMAN. */
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Share of the name's words found (allowing small typos) in the other text (0..1). */
+function nameMatchScore(name, otherText) {
+  const a = nameTokens(name);
+  const b = nameTokens(otherText);
   if (!a.length) return 0;
-  return a.filter((t) => b.has(t)).length / a.length;
+  const near = (t) => b.some((o) => editDistance(o, t) <= (t.length <= 3 ? 0 : t.length <= 6 ? 1 : 2));
+  return a.filter(near).length / a.length;
+}
+
+/** The first MyKad number in OCR'd card text, as 12 digits, or null. */
+function readIcNumber(lines) {
+  const text = lines.join(" ").replace(/[Oo]/g, "0").replace(/[Il|]/g, "1");
+  const m = text.match(/(\d{6})\s*-?\s*(\d{2})\s*-?\s*(\d{4})/);
+  return m ? m[1] + m[2] + m[3] : null;
 }
 
 function checkImage(file, label, required) {
@@ -130,21 +149,17 @@ function runChecks({ fullName, icNumber, accountName, files }) {
 }
 
 /**
- * Compare the face on the IC with the selfie using DeepFace (open-source
- * Python face recognition), which runs as its own REST API: see ekyc-ai/README.md.
- * Returns { verified, distance, threshold, model }, { noFace: <label> } when a
- * photo has no detectable face, or { error } when the service can't answer.
+ * Send the MyKad front and the live selfie to the eKYC AI service
+ * (ekyc-ai/app.py: EasyOCR + DeepFace). Returns its JSON
+ * { ocr, face, live, liveScore } or { ocr, noFace }, or { error } when it can't answer.
  */
-async function matchFace(icFront, selfie) {
+async function verifyIdentity(icFront, selfie) {
   const url = process.env.DEEPFACE_URL;
   if (!url) return { error: "DEEPFACE_URL is not set" };
 
   const form = new FormData();
-  form.append("img1", new Blob([icFront.buffer], { type: icFront.mimetype }), "ic-front");
-  form.append("img2", new Blob([selfie.buffer], { type: selfie.mimetype }), "selfie");
-  // ArcFace + RetinaFace: RetinaFace finds the small face printed on the card.
-  form.append("model_name", "ArcFace");
-  form.append("detector_backend", "retinaface");
+  form.append("ic", new Blob([icFront.buffer], { type: icFront.mimetype }), "ic-front");
+  form.append("selfie", new Blob([selfie.buffer], { type: selfie.mimetype }), "selfie");
   const token = process.env.DEEPFACE_AUTH_TOKEN;
 
   try {
@@ -152,17 +167,13 @@ async function matchFace(icFront, selfie) {
       method: "POST",
       body: form,
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(90_000),
     });
     const body = await res.json().catch(() => ({}));
-    if (res.ok) return { verified: body.verified, distance: body.distance, threshold: body.threshold, model: body.model };
-
-    const msg = String(body.error || body.exception || body.message || `HTTP ${res.status}`);
-    if (/could not be detected/i.test(msg)) return { noFace: /processing img1_path/.test(msg) ? "IC front photo" : "selfie" };
-    return { error: msg.split("\n")[0] }; // drop the Python traceback
+    return res.ok ? body : { error: body.error || `HTTP ${res.status}` };
   } catch (err) {
     return { error: err.message };
   }
 }
 
-module.exports = { parseMyKad, ageOn, maskIc, hashIc, nameMatchScore, runChecks, matchFace, ALLOWED_MIME, MAX_FILE_BYTES };
+module.exports = { parseMyKad, ageOn, maskIc, hashIc, nameMatchScore, readIcNumber, runChecks, verifyIdentity, ALLOWED_MIME, MAX_FILE_BYTES };

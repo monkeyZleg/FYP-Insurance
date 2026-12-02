@@ -50,7 +50,10 @@ function formatIc(v: string) {
   return [d.slice(0, 6), d.slice(6, 8), d.slice(8)].filter(Boolean).join("-");
 }
 
-type Phase = "form" | "scan" | "verifying" | { failed: string; retake: "selfie" | "ic" };
+type Phase = "form" | "scan" | "verifying" | { failed: string[]; canRetryScan: boolean };
+
+// Failures a new face scan can fix; anything else needs the MyKad or details changed.
+const SCAN_FAILURES = ["face", "spoof", "no_face_selfie"];
 
 export default function EkycPage() {
   const { token, userName } = useRole();
@@ -101,15 +104,15 @@ export default function EkycPage() {
 
     setPhase("verifying");
     try {
-      const { submission: s } = await apiFetchAuth("/api/ekyc", { method: "POST", body }, token || undefined);
-      if (s.status === "rejected") return setPhase({ failed: "Face scan did not match your MyKad photo.", retake: "selfie" });
+      await apiFetchAuth("/api/ekyc", { method: "POST", body }, token || undefined);
       const d = await apiFetchAuth("/api/ekyc/me", {}, token || undefined);
       setSubmission(d.submission);
       setPhase("form");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Submission failed";
-      if (msg.startsWith("No face found")) return setPhase({ failed: msg, retake: /IC front/.test(msg) ? "ic" : "selfie" });
-      setErrors([msg]);
+      const failures: { code: string; message: string }[] | undefined = (err as { body?: { failures?: [] } }).body?.failures;
+      if (failures)
+        return setPhase({ failed: failures.map((f) => f.message), canRetryScan: failures.every((f) => SCAN_FAILURES.includes(f.code)) });
+      setErrors([err instanceof Error ? err.message : "Submission failed"]);
       setPhase("form");
     }
   }
@@ -117,7 +120,7 @@ export default function EkycPage() {
   if (phase === "verifying") return <Verifying />;
   if (submission?.status === "verified") return <Verified s={submission} />;
 
-  const showForm = !loading && (!submission || submission.status === "rejected");
+  const showForm = !loading;
 
   return (
     <div className="max-w-[720px]">
@@ -127,17 +130,6 @@ export default function EkycPage() {
       />
 
       {loading && <div className="skeleton h-32" aria-busy />}
-
-      {submission?.status === "pending" && (
-        <InfoBar severity="info" title="Under review">
-          Automatic checks passed. An admin will review your submission shortly.
-        </InfoBar>
-      )}
-      {submission?.status === "rejected" && phase === "form" && (
-        <InfoBar severity="error" title="Previous attempt rejected" className="mb-4">
-          {submission.reject_reason || "Your submission was rejected."} Please try again below.
-        </InfoBar>
-      )}
 
       {showForm && (
         <form onSubmit={next} noValidate className="card enter enter-2 space-y-5 p-5">
@@ -222,7 +214,7 @@ export default function EkycPage() {
               <ErrorCircleFilled fontSize={28} className="shrink-0 text-[var(--critical)]" aria-hidden />
               <span>
                 Verification failed
-                <span className="block t-caption font-normal text-[var(--critical)]">{phase.failed}</span>
+                <span className="block t-caption font-normal text-[var(--critical)]">We couldn&apos;t confirm your identity.</span>
               </span>
             </span>
           }
@@ -232,13 +224,18 @@ export default function EkycPage() {
               <button className="btn" onClick={() => setPhase("form")}>
                 Re-upload MyKad
               </button>
-              <button className="btn btn-accent" onClick={() => setPhase("scan")} disabled={phase.retake === "ic"}>
+              <button className="btn btn-accent" onClick={() => setPhase("scan")} disabled={!phase.canRetryScan}>
                 <ArrowClockwiseRegular /> Retry face scan
               </button>
             </>
           }
         >
-          <p className="mb-3 text-fg-2">We couldn&apos;t confirm your identity from the last scan. Check the tips below before trying again:</p>
+          <ul className="mb-3 list-disc space-y-1 pl-5 text-[var(--critical)]">
+            {phase.failed.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+          <p className="mb-3 text-fg-2">Check the tips below before trying again:</p>
           <ul className="space-y-2 rounded-[var(--radius-control)] bg-[var(--accent-subtle)] p-3 t-caption">
             <li className="flex items-center gap-2">
               <CenterVerticalRegular aria-hidden /> Keep your face centred inside the camera outline
@@ -249,9 +246,9 @@ export default function EkycPage() {
             <li className="flex items-center gap-2">
               <EyeOffRegular aria-hidden /> Remove glasses, hats, or anything covering your face
             </li>
-            {phase.retake === "ic" && (
+            {!phase.canRetryScan && (
               <li className="flex items-center gap-2">
-                <ContactCardRegular aria-hidden /> Retake the MyKad photo so the face on the card is sharp
+                <ContactCardRegular aria-hidden /> Type your name and IC number exactly as printed, and retake the MyKad photo flat and sharp
               </li>
             )}
           </ul>
@@ -358,7 +355,8 @@ function Verifying() {
   const steps = [
     ["MyKad document check", true],
     ["Live face scan capture", true],
-    ["Biometric identity match", false],
+    ["Reading IC number and name (OCR)", false],
+    ["Liveness and biometric face match", false],
   ] as const;
   return (
     <div className="card pop-in mx-auto mt-10 max-w-lg p-8 text-center" aria-busy>

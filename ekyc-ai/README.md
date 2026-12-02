@@ -1,39 +1,38 @@
-# eKYC AI face match (DeepFace)
+# eKYC AI service (EasyOCR + DeepFace)
 
-The backend sends the MyKad front photo and the selfie to [DeepFace](https://github.com/serengil/deepface)
-(open-source Python face recognition, MIT licence), which runs as its own small REST API.
-DeepFace finds the face in each photo (RetinaFace), turns each into an ArcFace embedding and
-compares them (cosine distance, threshold 0.68).
+`app.py` is a small Flask service the backend calls once per eKYC submission. It decides on
+the spot; there is no admin review:
 
-| Result | eKYC status |
-|---|---|
-| Same person and the IC name matches the account | `verified` — the policyholder can buy and pay |
-| Different person | `rejected` — they can resubmit |
-| No face found in a photo | submission refused, nothing stored |
-| Name mismatch, or this service is down | `pending` — an admin decides |
+1. **OCR** ([EasyOCR](https://github.com/JaidedAI/EasyOCR)) reads the MyKad front photo. The
+   backend checks the IC number on the card equals the one typed, and the name on the card
+   matches the one typed (small OCR misreads are tolerated).
+2. **Liveness** (DeepFace anti-spoofing) checks the selfie from the live camera is a real face,
+   not a photo or a screen.
+3. **Face match** ([DeepFace](https://github.com/serengil/deepface), RetinaFace + ArcFace)
+   compares the face on the card with the selfie.
 
-The images themselves are stored in Aiven PostgreSQL (`ekyc_submissions`) together with
-their SHA-256 hashes and the face-match result (`checks.faceMatch`). Nothing about the
-person goes on-chain.
+All pass: the submission is saved to Aiven PostgreSQL as `verified` and the policyholder can buy
+and pay. Anything fails: the user sees every reason and **nothing is stored**.
 
 ## Run it
 
-Python 3.10–3.13.
+Python 3.10–3.12 recommended.
 
-```bash
+```powershell
 cd ekyc-ai
-python -m venv .venv
-# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env    # then set DEEPFACE_AUTH_TOKEN (same value as in backend/.env)
-flask --app "deepface.api.src.app:create_app()" run --port 5005
+copy .env.example .env     # then set DEEPFACE_AUTH_TOKEN (same value as in backend\.env)
+python app.py
 ```
 
-The first start downloads the ArcFace and RetinaFace weights (~250 MB) to `~/.deepface`.
-Set `DEEPFACE_URL=http://localhost:5005` in `backend/.env`.
+It listens on http://localhost:5005 (`{"status":"ok"}` at `/`). Set `DEEPFACE_URL=http://localhost:5005`
+in `backend/.env`. The first check downloads the OCR, face and anti-spoofing models (~400 MB) and
+takes about 30 seconds; later checks take a few seconds.
 
-Quick check (two photos of the same person should give `"verified": true`):
+Quick check:
 
-```bash
-curl -H "Authorization: Bearer <token>" -F img1=@ic.jpg -F img2=@selfie.jpg -F model_name=ArcFace -F detector_backend=retinaface http://localhost:5005/verify
+```powershell
+curl.exe -H "Authorization: Bearer <token>" -F ic=@mykad.jpg -F selfie=@selfie.jpg http://localhost:5005/verify
 ```
