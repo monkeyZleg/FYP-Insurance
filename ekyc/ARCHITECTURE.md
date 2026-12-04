@@ -24,6 +24,12 @@
 
 ## 2. 架构
 
+> **更新**：下图中的 `index.html` / `assets/` 界面已删除，改为 Next.js 页面
+> `frontend/app/dashboard/policyholder/ekyc/page.tsx`。现在的调用链是
+> 浏览器 → Express `POST /api/ekyc` → `server.py POST /verify`（`EKYC_URL`）。
+> `server.py` 不再托管静态文件，也不开 CORS。判定 `review` 在后端按失败处理（无人工复核状态）。
+> 购买/续保/付款前要求 eKYC 通过（`requireEkyc`），界面流程见 `ekyc-payment-gate-ui` 规范。
+
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │  浏览器 (http://127.0.0.1:8000)                               │

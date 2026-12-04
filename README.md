@@ -73,6 +73,10 @@ The database is the Aiven for PostgreSQL service `fyp-insurance-pg` (Developer p
 
 The older `migrate-*.sql` files were for the previous Supabase database and are not needed on Aiven.
 
+### 3b. Start the eKYC face-match service
+
+eKYC reads the IC number and name off the MyKad photo (RapidOCR) and matches the live selfie to the card photo (YuNet + ArcFace), then decides on the spot. Policyholders must pass eKYC before they can buy, renew or pay for a policy. Run it with `ekyc/start-server.cmd` (or `pip install -r ekyc/requirements.txt` then `python ekyc/server.py`) on port 8000, and set `EKYC_URL=http://127.0.0.1:8000` in `backend/.env`. See `ekyc/README.md`.
+
 ### 4. Compile & Deploy Contracts
 
 ```bash

@@ -1,7 +1,9 @@
 """
 eKYC verification service.
 
-    python server.py            -> http://127.0.0.1:8000   (UI + API on one origin)
+    python server.py            -> http://127.0.0.1:8000   (API only; the UI is the
+                                   Next.js page /dashboard/policyholder/ekyc, which
+                                   reaches this through the Express backend)
 
 Endpoints
     GET  /health   models present?
@@ -12,26 +14,12 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 import ekyc_core as core
 
-ROOT = Path(__file__).resolve().parent
-
 app = FastAPI(title="eKYC verify", version="1.0.0")
-
-# The UI may be opened from file:// (origin "null") or another local port.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 
 @app.get("/health")
 def health() -> dict:
@@ -103,10 +91,6 @@ async def verify(
         flush=True,
     )
     return result
-
-
-# Serve the prototype UI from the same origin (so the camera works on localhost).
-app.mount("/", StaticFiles(directory=str(ROOT), html=True), name="static")
 
 
 if __name__ == "__main__":

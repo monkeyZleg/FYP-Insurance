@@ -1,6 +1,8 @@
 # eKYC — MyKad 身份核验
 
-界面按 5 张参考图实现，**并且真的会拒绝错误的人**：卡面号码用 OCR 读出来跟你填的比，姓名做一致性检查，自拍跟证件照做人脸比对。
+**界面已迁入 Next.js**：`frontend/app/dashboard/policyholder/ekyc/page.tsx`。本目录只剩核验 API，由 Express 后端（`POST /api/ekyc`，环境变量 `EKYC_URL`）调用，浏览器不直接访问。
+
+核验服务**真的会拒绝错误的人**：卡面号码用 OCR 读出来跟你填的比，姓名做一致性检查，自拍跟证件照做人脸比对。
 
 判定有三档：`pass` / `review` / `fail`。**「像但不够确信」走人工复核，既不硬否决也不放行** —— 这是真实 eKYC 的做法。
 
@@ -12,7 +14,9 @@
 start-server.cmd
 ```
 
-自动打开 `http://127.0.0.1:8000`。等价于 `python server.py`。首次请求加载模型 2–4 秒。
+在 `http://127.0.0.1:8000` 启动 API（等价于 `python server.py`）。然后在 `backend/.env` 设 `EKYC_URL=http://127.0.0.1:8000`，启动后端和前端，到 Identity (eKYC) 页面核验。首次请求加载模型 2–4 秒。
+
+> 没有 `review`（人工复核）状态：后端把 `review` 和 `fail` 一样拒绝（422），用户可当场重试。
 
 ---
 
@@ -60,7 +64,7 @@ POST /verify   multipart: selfie, ic_front, ic_back?, mykad_number, name
 GET  /health   -> {ok, detector, recognition, threshold, review_floor, name_threshold}
 ```
 
-返回 `decision` + `reasons` + `checks{id_number, name, face, quality}` + 阈值。界面把证据行直接展示在弹窗里（`id match yes · name 1 · similarity 0.331`）。
+返回 `decision` + `reasons` + `checks{id_number, name, face, quality}` + 阈值。后端 `ekycController.js` 的 `toFailure()` 把每个 reason 转成页面用的 `{code, message}`。
 
 详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
@@ -70,15 +74,11 @@ GET  /health   -> {ok, detector, recognition, threshold, review_floor, name_thre
 
 ```
 ekyc/
-├─ index.html          界面（5 个视图 + 结果弹窗）
-├─ assets/styles.css   设计 token
-├─ assets/app.js       状态机 / 摄像头 / 调 API
-├─ server.py           FastAPI 网关 + 静态托管
+├─ server.py           FastAPI 核验 API（仅 127.0.0.1）
 ├─ ekyc_core.py        三项检查 + decide()
 ├─ selftest.py         真实样本 + 7 条策略用例
 ├─ models/             YuNet 227KB + ArcFace 13MB（r50 对比模型 174MB 超出 GitHub 限制，未提交）
 ├─ samples/            测试图（含童年证件照）
-├─ docs/               界面截图
 ├─ ARCHITECTURE.md     架构与决策记录
 ├─ start-server.cmd
 └─ requirements.txt
@@ -86,14 +86,9 @@ ekyc/
 
 ---
 
-## 演示
+## 自检
 
-- 右下角 `Demo`：跳任意状态、查看服务在线状态（`service online · threshold 0.38`）
-- `Run sample check (mismatched)`：一键跑样本，必失败
-- URL 深链：`?state=form|scan|verifying|verified|failed|review|sample`
-- 无摄像头时弹窗内有「Camera not working? Use a photo」
 
-自检：
 
 ```powershell
 python selftest.py     # 真实样本 + 判定策略回归，最后输出 all decision-policy expectations passed
@@ -116,7 +111,7 @@ python selftest.py     # 真实样本 + 判定策略回归，最后输出 all de
 
 | 现象 | 原因 |
 |---|---|
-| 「Verification service unavailable」 | 后端没起 —— 跑 `start-server.cmd` |
-| 摄像头黑屏 | 非 localhost/https —— 用「Use a photo」 |
+| 页面提示「identity check service is unavailable」 | 核验服务没起或 `EKYC_URL` 没设 —— 跑 `start-server.cmd` |
+| 摄像头黑屏 | 前端不是 localhost/https |
 | 首次比对照慢 | 模型冷启动，2–4 秒 |
-| 端口占用 | 改 `server.py` 的 port，同时改 `app.js` 的 `API_BASE` |
+| 端口占用 | 改 `server.py` 的 port，同时改 `backend/.env` 的 `EKYC_URL` |

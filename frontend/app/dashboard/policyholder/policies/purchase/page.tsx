@@ -1,7 +1,8 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRole } from "@/hooks/useRole";
+import { apiFetchAuth } from "@/lib/api";
 import { POLICY_TYPE_CONFIG, PLAN_META } from "@/constants/policyPlans";
 import {
   canRenew,
@@ -18,12 +19,14 @@ import PolicyStatusBadge from "@/components/policy/PolicyStatusBadge";
 import type { PaymentMode, PolicyPlan, PolicyRow } from "@/types";
 import Link from "next/link";
 import {
+  ArrowClockwiseRegular,
   ArrowLeftRegular,
   ArrowRightRegular,
   CartRegular,
   CheckmarkRegular,
   LockClosedRegular,
   PaymentRegular,
+  ShieldCheckmarkRegular,
 } from "@fluentui/react-icons";
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
@@ -51,11 +54,18 @@ function PurchaseFlow() {
   const [error, setError] = useState("");
   const [resultPolicy, setResultPolicy] = useState<PolicyRow | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // null: the status request failed, so we don't know (show Retry, not the gate).
+  const [ekycVerified, setEkycVerified] = useState<boolean | null>(false);
+  const [ekycAttempt, setEkycAttempt] = useState(0);
+  const gateHeading = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!token) return;
     (async () => {
       try {
+        // The backend refuses payments until eKYC is verified; say so up front.
+        const ekyc = await apiFetchAuth("/api/ekyc/me", {}, token).catch(() => null);
+        setEkycVerified(ekyc ? Boolean(ekyc.verified) : null);
         if (planId) {
           const plans = await listPlans();
 
@@ -74,10 +84,63 @@ function PurchaseFlow() {
         setLoaded(true);
       }
     })();
-  }, [token, planId, renewId, payId]);
+  }, [token, planId, renewId, payId, ekycAttempt]);
+
+  // Move focus to the gate when it replaces the steps, so screen readers announce it.
+  useEffect(() => {
+    if (loaded && ekycVerified === false) gateHeading.current?.focus();
+  }, [loaded, ekycVerified]);
 
   if (!token) return <EmptyState icon={LockClosedRegular} title="Please log in to continue." />;
   if (!loaded) return <PurchaseSkeleton />;
+  if (ekycVerified === null) {
+    return (
+      <InfoBar
+        severity="error"
+        title="We couldn't check your identity status."
+        action={
+          <button
+            className="btn btn-sm"
+            onClick={() => {
+              setLoaded(false);
+              setEkycAttempt((n) => n + 1);
+            }}
+          >
+            <ArrowClockwiseRegular /> Retry
+          </button>
+        }
+      />
+    );
+  }
+  if (!ekycVerified) {
+    const here = `/dashboard/policyholder/policies/purchase?${params.toString()}`;
+    return (
+      <div ref={gateHeading} tabIndex={-1} className="outline-none">
+        <EmptyState
+          icon={ShieldCheckmarkRegular}
+          title="Verify your identity first"
+          body="You need a verified eKYC (MyKad + face scan) before you can buy, renew or pay for a policy."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link href={`/dashboard/policyholder/ekyc?next=${encodeURIComponent(here)}`} className="btn btn-accent">
+                Verify now
+              </Link>
+              <Link href="/dashboard/policyholder/policies/plans" className="btn">
+                Back to plans
+              </Link>
+            </div>
+          }
+        />
+      </div>
+    );
+  }
+
+  /** The backend said eKYC is missing (e.g. changed in another tab): show the gate, not the raw error. */
+  function ekycRequired(err: unknown) {
+    if ((err as { body?: { code?: string } }).body?.code !== "EKYC_REQUIRED") return false;
+    setEkycVerified(false);
+    return true;
+  }
 
   if (!plan && !renewId && !payId) {
     return (
@@ -134,7 +197,7 @@ function PurchaseFlow() {
         setStep("payment");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      if (!ekycRequired(err)) setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setProcessing(false);
     }
@@ -150,7 +213,7 @@ function PurchaseFlow() {
       setResultPolicy(policy);
       setStep("done");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Payment failed");
+      if (!ekycRequired(err)) setError(err instanceof Error ? err.message : "Payment failed");
     } finally {
       setProcessing(false);
     }

@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRole } from "@/hooks/useRole";
+import { apiFetchAuth } from "@/lib/api";
 import { listPlans } from "@/lib/policyApi";
 import { POLICY_TYPE_CONFIG } from "@/constants/policyPlans";
 import PlanCard from "@/components/policy/PlanCard";
@@ -15,6 +18,16 @@ export default function PlansPage() {
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<PolicyPlanType | "All">("All");
   const [error, setError] = useState("");
+  const { token } = useRole();
+  // Only false (known unverified) shows the notice: no flash while loading or if the check fails.
+  const [ekycVerified, setEkycVerified] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    apiFetchAuth("/api/ekyc/me", {}, token)
+      .then((d) => setEkycVerified(Boolean(d.verified)))
+      .catch(() => setEkycVerified(null));
+  }, [token]);
 
   useEffect(() => {
     listPlans()
@@ -43,6 +56,20 @@ export default function PlansPage() {
       />
 
       {error && <InfoBar severity="error" className="mb-4">{error}</InfoBar>}
+
+      {ekycVerified === false && (
+        <InfoBar
+          className="mb-4"
+          title="Verify your identity before you buy"
+          action={
+            <Link href={`/dashboard/policyholder/ekyc?next=${encodeURIComponent("/dashboard/policyholder/policies/plans")}`} className="btn btn-sm">
+              Verify now
+            </Link>
+          }
+        >
+          You&apos;ll need your MyKad and a quick face scan. It takes about a minute.
+        </InfoBar>
+      )}
 
       <div className="enter enter-1 mb-6">
         <SelectorBar
