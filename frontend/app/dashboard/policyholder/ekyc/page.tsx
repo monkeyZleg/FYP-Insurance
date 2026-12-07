@@ -51,11 +51,7 @@ function formatIc(v: string) {
   return [d.slice(0, 6), d.slice(6, 8), d.slice(8)].filter(Boolean).join("-");
 }
 
-type Phase = "form" | "scan" | "verifying" | { failed: string[]; canRetryScan: boolean; reviewable: boolean };
-
-// Failed attempts before a name-only mismatch may be sent to a verifier instead.
-// shortcut: counted per page visit in the browser, move to the backend if retries must be enforced.
-const MAX_ATTEMPTS = 3;
+type Phase = "form" | "scan" | "verifying" | { failed: string[]; canRetryScan: boolean };
 
 // Failures a new face scan can fix; anything else needs the MyKad or details changed.
 const SCAN_FAILURES = ["face", "spoof", "no_face_selfie"];
@@ -86,8 +82,6 @@ function EkycFlow() {
   const [previews, setPreviews] = useState<Partial<Record<CardKey, string>>>({});
   const [errors, setErrors] = useState<string[]>([]);
   const [phase, setPhase] = useState<Phase>("form");
-  const [attempts, setAttempts] = useState(0);
-  const lastSelfie = useRef<File | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -115,15 +109,13 @@ function EkycFlow() {
     if (!missing.length) setPhase("scan");
   }
 
-  async function verify(selfie: File, manualReview = false) {
-    lastSelfie.current = selfie;
+  async function verify(selfie: File) {
     const body = new FormData();
     body.append("fullName", fullName);
     body.append("icNumber", icNumber);
     if (files.icFront) body.append("icFront", files.icFront);
     if (files.icBack) body.append("icBack", files.icBack);
     body.append("selfie", selfie);
-    if (manualReview) body.append("manualReview", "1");
 
     setPhase("verifying");
     try {
@@ -132,15 +124,9 @@ function EkycFlow() {
       setSubmission(d.submission);
       setPhase("form");
     } catch (err) {
-      const { failures, reviewable } = (err as { body?: { failures?: { code: string; message: string }[]; reviewable?: boolean } }).body ?? {};
-      if (failures) {
-        setAttempts((n) => n + 1);
-        return setPhase({
-          failed: failures.map((f) => f.message),
-          canRetryScan: failures.every((f) => SCAN_FAILURES.includes(f.code)),
-          reviewable: !!reviewable,
-        });
-      }
+      const failures: { code: string; message: string }[] | undefined = (err as { body?: { failures?: [] } }).body?.failures;
+      if (failures)
+        return setPhase({ failed: failures.map((f) => f.message), canRetryScan: failures.every((f) => SCAN_FAILURES.includes(f.code)) });
       setErrors([err instanceof Error ? err.message : "Submission failed"]);
       setPhase("form");
     }
@@ -149,8 +135,7 @@ function EkycFlow() {
   if (phase === "verifying") return <Verifying />;
   if (submission?.status === "verified") return <Verified s={submission} next={next} />;
 
-  const pending = submission?.status === "pending";
-  const showForm = !loading && !pending;
+  const showForm = !loading;
 
   return (
     <div className="max-w-[720px]">
@@ -160,17 +145,6 @@ function EkycFlow() {
       />
 
       {loading && <div className="skeleton h-32" aria-busy />}
-
-      {pending && (
-        <InfoBar severity="warning" title="Sent for manual review">
-          Your MyKad and face scan matched, but the name needs a verifier to confirm it. You can buy a policy once it&apos;s approved.
-        </InfoBar>
-      )}
-      {!loading && submission?.status === "rejected" && submission.reject_reason && (
-        <InfoBar severity="error" title="Your last eKYC was declined" className="mb-4">
-          {submission.reject_reason}. Please verify again.
-        </InfoBar>
-      )}
 
       {showForm && (
         <form onSubmit={toScan} noValidate className="card enter enter-2 space-y-5 p-5">
@@ -276,21 +250,6 @@ function EkycFlow() {
               <li key={m}>{m}</li>
             ))}
           </ul>
-          {phase.reviewable &&
-            (attempts >= MAX_ATTEMPTS ? (
-              <div className="mb-3 rounded-[var(--radius-control)] bg-[var(--caution-bg)] p-3">
-                <p className="mb-2 t-caption text-fg">
-                  Your IC number and face matched; only the name differs slightly. You can send this to a verifier to check by hand.
-                </p>
-                <button className="btn btn-accent btn-block" onClick={() => lastSelfie.current && verify(lastSelfie.current, true)}>
-                  Submit for manual review
-                </button>
-              </div>
-            ) : (
-              <p className="mb-3 t-caption text-fg-2">
-                Attempt {attempts} of {MAX_ATTEMPTS}. If the name still doesn&apos;t match after {MAX_ATTEMPTS} tries, you can send it for manual review.
-              </p>
-            ))}
           <p className="mb-3 text-fg-2">Check the tips below before trying again:</p>
           <ul className="space-y-2 rounded-[var(--radius-control)] bg-[var(--accent-subtle)] p-3 t-caption">
             <li className="flex items-center gap-2">
