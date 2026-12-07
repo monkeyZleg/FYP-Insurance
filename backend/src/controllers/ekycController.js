@@ -54,6 +54,27 @@ function toFailure(reason, checks) {
   }
 }
 
+const BORDERLINE_REASONS = ["face_low_confidence", "name_mismatch", "name_partial"];
+const MIN_NAME_SCORE = 0.2;
+
+/**
+ * IC number matched and nothing failed outright: the face sits in the review band
+ * and/or the name only partly matches (name score >= 0.2). Both scores must exist.
+ */
+function isBorderline(ai) {
+  const c = ai.checks || {};
+  const reasons = ai.reasons || [];
+  return (
+    ai.decision === "review" &&
+    c.id_number?.match === true &&
+    reasons.length > 0 &&
+    reasons.every((r) => BORDERLINE_REASONS.includes(r)) &&
+    typeof c.face?.similarity === "number" &&
+    typeof c.name?.score === "number" &&
+    c.name.score >= MIN_NAME_SCORE
+  );
+}
+
 /** The raw numbers behind the failures, for the one-line summary on the eKYC page. */
 const failureDetails = (checks) => ({
   icMatch: !!checks?.id_number?.match,
@@ -85,8 +106,10 @@ async function submitEkyc(req, res) {
   if (ai.error)
     return res.status(503).json({ error: `The identity check service is unavailable (${ai.error}). Please try again shortly.` });
 
-  // There is no admin-review state, so the service's "review" is refused like "fail".
-  if (ai.decision !== "pass") {
+  // A "review" that is only a borderline face and/or a close name is accepted, but
+  // flagged for the verifier's second review; any other non-pass is refused.
+  const flagged = ai.decision !== "pass" && isBorderline(ai);
+  if (ai.decision !== "pass" && !flagged) {
     const failures = (ai.reasons || []).map((r) => toFailure(r, ai.checks));
     if (!failures.length) failures.push(toFailure("unknown"));
     return res.status(422).json({ error: failures[0].message, failures, details: failureDetails(ai.checks) });
@@ -94,6 +117,7 @@ async function submitEkyc(req, res) {
 
   checks.ocr = { icNumberMatches: true, nameScore: ai.checks.name.score };
   checks.faceMatch = { similarity: ai.checks.face.similarity, threshold: ai.checks.face.threshold };
+  if (flagged) checks.reviewFlags = ai.reasons;
 
   try {
     // Leftovers from the old admin-review flow would block the unique index.
@@ -193,4 +217,4 @@ async function requireEkyc(req, res, next) {
   next();
 }
 
-module.exports = { toFailure, submitEkyc, getMyEkyc, listEkyc, getEkycFile, reviewEkyc, requireEkyc };
+module.exports = { isBorderline, toFailure, submitEkyc, getMyEkyc, listEkyc, getEkycFile, reviewEkyc, requireEkyc };
