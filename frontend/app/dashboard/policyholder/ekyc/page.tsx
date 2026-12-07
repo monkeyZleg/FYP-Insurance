@@ -281,6 +281,8 @@ function FaceScan({ onCancel, onCapture }: { onCancel: () => void; onCapture: (f
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
   const [camError, setCamError] = useState("");
+  // 3, 2, 1 before the frame is taken, so the user can settle into the circle.
+  const [count, setCount] = useState<number | null>(null);
 
   useEffect(() => {
     let stream: MediaStream | undefined;
@@ -318,6 +320,17 @@ function FaceScan({ onCancel, onCapture }: { onCancel: () => void; onCapture: (f
     canvas.toBlob((b) => b && onCapture(new File([b], "selfie.jpg", { type: "image/jpeg" })), "image/jpeg", 0.92);
   }
 
+  useEffect(() => {
+    if (count === null) return;
+    const t = setTimeout(() => {
+      if (count > 1) return setCount(count - 1);
+      setCount(null);
+      capture();
+    }, 1000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
+
   return (
     <Dialog
       title={
@@ -333,8 +346,8 @@ function FaceScan({ onCancel, onCapture }: { onCancel: () => void; onCapture: (f
           <button className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button className="btn btn-accent" onClick={capture} disabled={!ready}>
-            <CameraRegular /> Scan &amp; verify
+          <button className="btn btn-accent" onClick={() => setCount(3)} disabled={!ready || count !== null}>
+            <CameraRegular /> {count !== null ? `Scanning in ${count}…` : "Scan & verify"}
           </button>
         </>
       }
@@ -348,15 +361,39 @@ function FaceScan({ onCancel, onCapture }: { onCancel: () => void; onCapture: (f
           <>
             {/* Mirrored like a mirror; the captured frame is not. */}
             <video ref={video} autoPlay playsInline muted onLoadedData={() => setReady(true)} className="h-full w-full -scale-x-100 object-cover" />
-            <svg viewBox="0 0 400 300" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-              <ellipse cx="200" cy="140" rx="68" ry="90" fill="none" stroke="white" strokeWidth="2" strokeDasharray="6 6" />
-              <path d="M110 60v-20h20M290 60v-20h-20M110 220v20h20M290 220v20h-20" fill="none" stroke="white" strokeWidth="3" />
-            </svg>
-            <span className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 t-caption text-white">
-              {ready ? "● Camera active" : "Starting camera…"}
+            {/* Circle guide; the huge shadow dims everything outside it. */}
+            <div
+              className="pointer-events-none absolute left-1/2 top-1/2 grid aspect-square h-[72%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-dashed border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]"
+              aria-hidden
+            >
+              {!ready && (
+                <svg viewBox="0 0 100 100" className="h-3/4 w-3/4" fill="none" stroke="white" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="4 4">
+                  <circle cx="50" cy="32" r="16" />
+                  <circle cx="44" cy="30" r="1.5" fill="white" stroke="none" />
+                  <circle cx="56" cy="30" r="1.5" fill="white" stroke="none" />
+                  <path d="M44 38q6 5 12 0" strokeDasharray="none" />
+                  <path d="M22 92q0-28 28-28t28 28" />
+                </svg>
+              )}
+            </div>
+            {count !== null && (
+              <span
+                key={count}
+                className="pop-in absolute left-1/2 top-1/2 grid h-20 w-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white/80 bg-black/30 text-[40px] font-semibold text-white"
+              >
+                {count}
+              </span>
+            )}
+            <span className="sr-only" aria-live="assertive">
+              {count !== null ? `Scanning in ${count}` : ""}
             </span>
-            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 t-caption text-white">
-              Place face at centre
+            <span className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 t-caption text-white">
+              <span className={`h-2 w-2 rounded-full ${ready ? "bg-[#3ccf6e]" : "bg-white/50"}`} aria-hidden />
+              {ready ? "Camera active" : "Starting camera…"}
+            </span>
+            <span className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 t-caption text-white">
+              <span className="h-2 w-2 rounded-full bg-white/50" aria-hidden />
+              Place face in centre
             </span>
           </>
         )}
