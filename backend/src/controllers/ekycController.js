@@ -11,34 +11,56 @@ const SUMMARY = `
 
 const formatIc = (d) => `${d.slice(0, 6)}-${d.slice(6, 8)}-${d.slice(8)}`;
 
-/** One eKYC service reason (ekyc/ekyc_core.py decide()) -> { code, message } for the eKYC page. */
+/** The 12 digits OCR read off the card: the matched number, else its best candidate. */
+const cardIc = (idc) => (idc?.on_card || idc?.candidates?.find((c) => /^\d{12}/.test(c)) || "").slice(0, 12) || null;
+const num = (v, dp) => (typeof v === "number" ? v.toFixed(dp) : "?");
+
+/**
+ * One eKYC service reason (ekyc/ekyc_core.py decide()) -> { code, severity, message } for the eKYC page.
+ * severity "error" = negative evidence (decide()'s hard fails and missing faces), "warning" = not established.
+ */
 function toFailure(reason, checks) {
-  const onCard = checks?.id_number?.on_card;
+  const idc = checks?.id_number;
+  const face = checks?.face || {};
+  const band = `${num(face.review_floor, 2)}–${num(face.threshold, 2)}`;
   switch (reason) {
     case "id_number_unreadable":
-      return { code: "ic_number", message: "We couldn't read the IC number on your MyKad photo. Retake it sharp, flat and without glare." };
-    case "id_number_mismatch":
+      return { code: "ic_number", severity: "error", message: "MyKad number: we couldn't read the number on the card" };
+    case "id_number_mismatch": {
+      const read = cardIc(idc);
       return {
         code: "ic_number",
-        message: onCard
-          ? `The IC number on your MyKad (${formatIc(onCard)}) doesn't match the number you entered.`
-          : "The IC number on your MyKad doesn't match the number you entered.",
+        severity: "error",
+        message: read ? `MyKad number: you typed ${idc.claimed}, the card reads ${read}` : `MyKad number: you typed ${idc?.claimed}, which isn't on the card`,
       };
+    }
     case "name_mismatch":
     case "name_partial":
-      return { code: "name", message: "The name on your MyKad doesn't match the name you entered." };
+      return {
+        code: "name",
+        severity: "warning",
+        message: `Name on card does not ${reason === "name_partial" ? "fully " : ""}match what you typed (score ${num(checks?.name?.score, 3)})`,
+      };
     case "no_face_on_card":
-      return { code: "no_face_ic", message: "No face found on your MyKad photo. Retake it so the photo on the card is clear." };
+      return { code: "no_face_ic", severity: "error", message: "No face found on your MyKad photo" };
     case "no_face_in_selfie":
-      return { code: "no_face_selfie", message: "No face found in your face scan. Centre your face in good light." };
+      return { code: "no_face_selfie", severity: "warning", message: "No face found in your face scan" };
     case "face_low_confidence":
-      return { code: "face", message: "Your face scan is too close to call against your MyKad photo. Scan again in good light, facing the camera." };
+      return { code: "face", severity: "warning", message: `Face match ${num(face.similarity, 3)} is inside the review band ${band}` };
     case "face_mismatch":
-      return { code: "face", message: "Your face scan doesn't match the photo on your MyKad." };
+      return { code: "face", severity: "error", message: `Face match ${num(face.similarity, 3)} is below ${num(face.review_floor, 2)}: not the person on the MyKad` };
     default:
-      return { code: reason, message: "We couldn't confirm your identity. Please try again." };
+      return { code: reason, severity: "error", message: "We couldn't confirm your identity" };
   }
 }
+
+/** The raw numbers behind the failures, for the one-line summary on the eKYC page. */
+const failureDetails = (checks) => ({
+  icMatch: !!checks?.id_number?.match,
+  nameScore: checks?.name?.score ?? null,
+  similarity: checks?.face?.similarity ?? null,
+  threshold: checks?.face?.threshold ?? null,
+});
 
 /**
  * POST /api/ekyc — policyholder submits IC details, MyKad photos and a live
@@ -66,8 +88,8 @@ async function submitEkyc(req, res) {
   // There is no admin-review state, so the service's "review" is refused like "fail".
   if (ai.decision !== "pass") {
     const failures = (ai.reasons || []).map((r) => toFailure(r, ai.checks));
-    if (!failures.length) failures.push({ code: "unknown", message: "We couldn't confirm your identity. Please try again." });
-    return res.status(422).json({ error: failures[0].message, failures });
+    if (!failures.length) failures.push(toFailure("unknown"));
+    return res.status(422).json({ error: failures[0].message, failures, details: failureDetails(ai.checks) });
   }
 
   checks.ocr = { icNumberMatches: true, nameScore: ai.checks.name.score };
@@ -171,4 +193,4 @@ async function requireEkyc(req, res, next) {
   next();
 }
 
-module.exports = { submitEkyc, getMyEkyc, listEkyc, getEkycFile, reviewEkyc, requireEkyc };
+module.exports = { toFailure, submitEkyc, getMyEkyc, listEkyc, getEkycFile, reviewEkyc, requireEkyc };
