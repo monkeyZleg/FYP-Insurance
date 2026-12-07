@@ -77,7 +77,14 @@ const NAV: Record<UserRole, NavGroup[]> = {
       ],
     },
   ],
-  verifier: [{ items: [{ label: "Claims queue", href: "/dashboard/verifier", icon: TaskListSquareLtrRegular, iconActive: TaskListSquareLtrFilled }] }],
+  verifier: [
+    {
+      items: [
+        { label: "Claims queue", href: "/dashboard/verifier", icon: TaskListSquareLtrRegular, iconActive: TaskListSquareLtrFilled },
+        { label: "eKYC review", href: "/dashboard/verifier/ekyc", icon: ShieldCheckmarkRegular, iconActive: ShieldCheckmarkFilled },
+      ],
+    },
+  ],
   admin: [
     {
       items: [

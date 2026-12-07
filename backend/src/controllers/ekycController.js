@@ -116,10 +116,15 @@ async function getMyEkyc(req, res) {
   res.json({ submission: row, verified: row?.status === "verified" });
 }
 
-/** GET /api/ekyc?status=pending — admin review queue. */
+// Second-review queue: AI-passed (or legacy pending) submissions no person has reviewed yet.
+const AWAITING_REVIEW = "e.reviewed_by IS NULL AND e.status <> 'rejected'";
+
+/** GET /api/ekyc?status=verified | ?review=pending — staff review queue. */
 async function listEkyc(req, res) {
-  const { status } = req.query;
-  const rows = status
+  const { status, review } = req.query;
+  const rows = review === "pending"
+    ? await db.query(`${SUMMARY} WHERE ${AWAITING_REVIEW} ORDER BY e.submitted_at`)
+    : status
     ? await db.query(`${SUMMARY} WHERE e.status = $1 ORDER BY e.submitted_at`, [status])
     : await db.query(`${SUMMARY} ORDER BY e.submitted_at DESC`);
   res.json({ submissions: rows });
@@ -136,7 +141,7 @@ async function getEkycFile(req, res) {
   res.set("Content-Type", row.mime).set("Cache-Control", "no-store").send(row.data);
 }
 
-/** PATCH /api/ekyc/:id/review — admin verifies or rejects. Body: { decision, reason? } */
+/** PATCH /api/ekyc/:id/review — verifier/admin approves or declines on second review. Body: { decision, reason? } */
 async function reviewEkyc(req, res) {
   const { decision, reason } = req.body;
   if (!["verified", "rejected"].includes(decision))
@@ -147,11 +152,11 @@ async function reviewEkyc(req, res) {
   const row = await db.one(
     `UPDATE ekyc_submissions
        SET status = $2, reject_reason = $3, reviewed_by = $4, reviewed_at = now()
-     WHERE id = $1 AND status = 'pending'
+     WHERE id = $1 AND reviewed_by IS NULL AND status <> 'rejected'
      RETURNING id, status, reject_reason, reviewed_at`,
     [req.params.id, decision, decision === "rejected" ? reason.trim() : null, req.user.id]
   );
-  if (!row) return res.status(404).json({ error: "No pending submission with that id" });
+  if (!row) return res.status(404).json({ error: "No submission awaiting review with that id" });
   res.json({ submission: row });
 }
 
