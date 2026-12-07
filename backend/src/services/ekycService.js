@@ -17,7 +17,7 @@ const INVALID_PB = new Set(["00", "17", "18", "19", "20", "69", "70", "73", "80"
 /** Parse a MyKad number. Returns { digits, dob, gender } or { error }. */
 function parseMyKad(input, today = new Date()) {
   const digits = String(input || "").replace(/[\s-]/g, "");
-  if (!/^\d{12}$/.test(digits)) return { error: "IC number must be 12 digits (e.g. 990101-14-5678)" };
+  if (!/^\d{12}$/.test(digits)) return { error: "IC number must be 12 digits (e.g. 000000-00-0000)" };
 
   const yy = Number(digits.slice(0, 2));
   const mm = Number(digits.slice(2, 4));

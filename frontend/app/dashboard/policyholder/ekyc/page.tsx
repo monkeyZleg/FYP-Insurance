@@ -203,7 +203,7 @@ function EkycFlow() {
               id="icNumber"
               className="textbox tabular-nums"
               inputMode="numeric"
-              placeholder="990101-14-5678"
+              placeholder="000000-00-0000"
               value={icNumber}
               onChange={(e) => setIcNumber(formatIc(e.target.value))}
               autoComplete="off"
