@@ -15,6 +15,7 @@ import {
 import PaymentOptionSelector from "@/components/policy/PaymentOptionSelector";
 import InstalmentSchedule from "@/components/policy/InstalmentSchedule";
 import SimulatedPaymentNotice from "@/components/policy/SimulatedPaymentNotice";
+import PaymentNumPad from "@/components/policy/PaymentNumPad";
 import PolicyStatusBadge from "@/components/policy/PolicyStatusBadge";
 import type { PaymentMode, PolicyPlan, PolicyRow } from "@/types";
 import Link from "next/link";
@@ -49,6 +50,7 @@ function PurchaseFlow() {
   const [activePolicy, setActivePolicy] = useState<PolicyRow | null>(null);
   const [step, setStep] = useState<"configure" | "review" | "payment" | "done">(payId ? "payment" : "configure");
   const [mode, setMode] = useState<PaymentMode>("PayNow");
+  const [padOpen, setPadOpen] = useState(false);
   const [instalmentCount, setInstalmentCount] = useState(3);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
@@ -365,10 +367,11 @@ function PurchaseFlow() {
                   )}
                 </section>
                 {error && <InfoBar severity="error">{error}</InfoBar>}
-                <button onClick={simulatePayment} disabled={processing} className="btn btn-success btn-xl btn-block">
+                <button onClick={() => setPadOpen(true)} disabled={processing || padOpen} className="btn btn-success btn-xl btn-block">
                   {processing ? <Spinner /> : <PaymentRegular />}
                   {processing ? "Processing simulated payment…" : "Simulate payment"}
                 </button>
+                {padOpen && <PaymentNumPad amountDue={dueNow} processing={processing} onConfirm={simulatePayment} onClose={() => setPadOpen(false)} />}
               </>
             )}
           </div>
