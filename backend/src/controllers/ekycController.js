@@ -85,18 +85,20 @@ const failureDetails = (checks) => ({
 
 /**
  * POST /api/ekyc — policyholder submits IC details, MyKad photos and a live
- * selfie (multipart). Decided on the spot by the AI service, no admin review:
- * the IC number and name read off the card must match what was typed, the
- * selfie must be a live face matching the card's photo. Only a verified
- * submission is saved; a failed one is answered 422 and nothing is stored.
+ * selfie (multipart). The AI service checks first: the IC number and name read
+ * off the card must match what was typed, the selfie must be a live face
+ * matching the card's photo. A pass (or borderline pass) is saved as pending
+ * for a verifier's second review (PATCH /:id/review); a failure is answered
+ * 422 and nothing is stored.
  */
 async function submitEkyc(req, res) {
   const { fullName, icNumber } = req.body;
   const f = req.files || {};
   const files = { icFront: f.icFront?.[0], icBack: f.icBack?.[0], selfie: f.selfie?.[0] };
 
-  const done = await db.one("SELECT 1 FROM ekyc_submissions WHERE user_id = $1 AND status = 'verified'", [req.user.userId]);
-  if (done) return res.status(409).json({ error: "Your eKYC is already verified" });
+  const done = await db.one("SELECT status FROM ekyc_submissions WHERE user_id = $1 AND status IN ('pending','verified')", [req.user.userId]);
+  if (done)
+    return res.status(409).json({ error: done.status === "verified" ? "Your eKYC is already verified" : "Your eKYC is already waiting for review" });
 
   const account = await db.one("SELECT full_name FROM users WHERE id = $1", [req.user.userId]);
   const { errors, checks, parsed, hashes } = runChecks({ fullName, icNumber, accountName: account?.full_name, files });
@@ -120,14 +122,14 @@ async function submitEkyc(req, res) {
   if (flagged) checks.reviewFlags = ai.reasons;
 
   try {
-    // Leftovers from the old admin-review flow would block the unique index.
-    await db.query("DELETE FROM ekyc_submissions WHERE user_id = $1 AND status <> 'verified'", [req.user.userId]);
+    // Only rejected rows can be left here (pending/verified were refused above).
+    await db.query("DELETE FROM ekyc_submissions WHERE user_id = $1 AND status = 'rejected'", [req.user.userId]);
     const row = await db.one(
       `INSERT INTO ekyc_submissions
          (user_id, full_name, ic_number_masked, ic_hash, date_of_birth, gender,
           ic_front, ic_front_mime, ic_front_hash, ic_back, ic_back_mime, ic_back_hash,
-          selfie, selfie_mime, selfie_hash, checks, status, reviewed_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'verified',now())
+          selfie, selfie_mime, selfie_hash, checks, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'pending')
        RETURNING id, status`,
       [
         req.user.userId,

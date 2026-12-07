@@ -6,6 +6,7 @@ import {
   ArrowRightRegular,
   CameraRegular,
   CheckmarkCircleFilled,
+  ClockRegular,
   ContactCardRegular,
   ContactCardRibbonRegular,
   DismissRegular,
@@ -156,7 +157,7 @@ function EkycFlow() {
   }
 
   if (phase === "verifying") return <Verifying />;
-  if (submission?.status === "verified") return <Verified s={submission} next={next} />;
+  if (submission?.status === "verified" || submission?.status === "pending") return <Status s={submission} next={next} />;
 
   const showForm = !loading;
 
@@ -168,6 +169,12 @@ function EkycFlow() {
       />
 
       {loading && <div className="skeleton h-32" aria-busy />}
+
+      {!loading && submission?.status === "rejected" && (
+        <InfoBar severity="error" title="Your last eKYC was declined" className="mb-4">
+          {submission.reject_reason ? `${submission.reject_reason}. ` : ""}Please verify again.
+        </InfoBar>
+      )}
 
       {showForm && (
         <form onSubmit={toScan} noValidate className="card enter enter-2 space-y-5 p-5">
@@ -509,20 +516,40 @@ function Verifying() {
   );
 }
 
-function Verified({ s, next }: { s: EkycSubmission; next: string | null }) {
+/** After submitting: pending until a verifier's second review, then verified. */
+function Status({ s, next }: { s: EkycSubmission; next: string | null }) {
+  const pending = s.status === "pending";
+  const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
   const rows = [
     ["Full name", s.full_name],
     ["MyKad number", s.ic_number_masked],
-    ["eKYC status", <ToneBadge key="b" tone="success">Verified</ToneBadge>],
-    ["Verified on", new Date(s.reviewed_at || s.submitted_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })],
+    [
+      "eKYC status",
+      pending ? (
+        <ToneBadge key="b" tone="caution" dot>
+          Pending review
+        </ToneBadge>
+      ) : (
+        <ToneBadge key="b" tone="success">
+          Verified
+        </ToneBadge>
+      ),
+    ],
+    pending ? ["Submitted on", day(s.submitted_at)] : ["Verified on", day(s.reviewed_at || s.submitted_at)],
   ] as const;
   return (
     <div className="card pop-in mx-auto mt-10 max-w-lg p-8 text-center">
-      <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full bg-[var(--success-bg)] text-[var(--success)]">
-        <ShieldCheckmarkFilled fontSize={32} aria-hidden />
+      <div
+        className={`mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full ${pending ? "bg-[var(--caution-bg)] text-[var(--caution)]" : "bg-[var(--success-bg)] text-[var(--success)]"}`}
+      >
+        {pending ? <ClockRegular fontSize={32} aria-hidden /> : <ShieldCheckmarkFilled fontSize={32} aria-hidden />}
       </div>
-      <h2 className="t-title text-fg">Identity verified</h2>
-      <p className="mt-2 t-body text-fg-2">Your MyKad and face scan match. Your IC number remains masked and is never written to the blockchain.</p>
+      <h2 className="t-title text-fg">{pending ? "Verification submitted" : "Identity verified"}</h2>
+      <p className="mt-2 t-body text-fg-2">
+        {pending
+          ? "Your MyKad and face scan passed the automatic check and are now with a verifier for a second review. You can buy a policy once it's approved."
+          : "Your MyKad and face scan match. Your IC number remains masked and is never written to the blockchain."}
+      </p>
       <dl className="mt-6 divide-y divide-[var(--divider-stroke)] rounded-[var(--radius-control)] bg-[var(--accent-subtle)] px-4 text-left">
         {rows.map(([k, v]) => (
           <div key={k} className="flex items-center justify-between py-2.5">
@@ -531,9 +558,15 @@ function Verified({ s, next }: { s: EkycSubmission; next: string | null }) {
           </div>
         ))}
       </dl>
-      <Link href={next ?? "/dashboard/policyholder/policies/plans"} className="btn btn-accent btn-lg btn-block mt-6">
-        {next ? "Continue to payment" : "Continue to policy"} <ArrowRightRegular />
-      </Link>
+      {pending ? (
+        <Link href="/dashboard/policyholder" className="btn btn-lg btn-block mt-6">
+          Back to dashboard
+        </Link>
+      ) : (
+        <Link href={next ?? "/dashboard/policyholder/policies/plans"} className="btn btn-accent btn-lg btn-block mt-6">
+          {next ? "Continue to payment" : "Continue to policy"} <ArrowRightRegular />
+        </Link>
+      )}
     </div>
   );
 }
