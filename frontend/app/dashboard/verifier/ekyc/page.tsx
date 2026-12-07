@@ -17,15 +17,19 @@ interface Submission {
   ic_number_masked: string;
   date_of_birth: string;
   has_ic_back: boolean;
-  checks: { faceMatch?: { similarity: number; threshold: number } } | null;
+  // Older rows saved faceMatch in other shapes (a string, { error }, ...), so nothing here is guaranteed.
+  checks: { faceMatch?: { similarity?: unknown; threshold?: unknown } } | null;
   submitted_at: string;
   account: { full_name: string; email: string };
 }
 
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-MY", { day: "2-digit", month: "short", year: "numeric" });
 const age = (dob: string) => Math.floor((Date.now() - new Date(dob).getTime()) / 31_557_600_000);
-const firstPass = (s: Submission) =>
-  s.checks?.faceMatch ? `Passed (face similarity ${s.checks.faceMatch.similarity.toFixed(2)}, needs ≥ ${s.checks.faceMatch.threshold})` : "Passed";
+function firstPass(s: Submission) {
+  const fm = s.checks?.faceMatch;
+  if (typeof fm?.similarity !== "number") return "Passed";
+  return `Passed (face similarity ${fm.similarity.toFixed(2)}${typeof fm.threshold === "number" ? `, needs ≥ ${fm.threshold}` : ""})`;
+}
 
 export default function VerifierEkycPage() {
   const { token } = useRole();
