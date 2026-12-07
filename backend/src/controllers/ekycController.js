@@ -40,12 +40,27 @@ function toFailure(reason, checks) {
   }
 }
 
+const NAME_REASONS = ["name_mismatch", "name_partial"];
+const MIN_REVIEW_NAME_SCORE = 0.2;
+
+/** Only the name disagreed, and not by much: a verifier may decide. */
+function isReviewable(ai) {
+  const reasons = ai.reasons || [];
+  return (
+    ai.decision === "review" &&
+    reasons.length > 0 &&
+    reasons.every((r) => NAME_REASONS.includes(r)) &&
+    (ai.checks?.name?.score ?? 0) >= MIN_REVIEW_NAME_SCORE
+  );
+}
+
 /**
  * POST /api/ekyc — policyholder submits IC details, MyKad photos and a live
- * selfie (multipart). Decided on the spot by the AI service, no admin review:
- * the IC number and name read off the card must match what was typed, the
- * selfie must be a live face matching the card's photo. Only a verified
- * submission is saved; a failed one is answered 422 and nothing is stored.
+ * selfie (multipart). Decided on the spot by the AI service: the IC number and
+ * name read off the card must match what was typed, the selfie must be a live
+ * face matching the card's photo. A pass is saved as verified; a failure is
+ * answered 422 (with `reviewable`) and nothing is stored. A reviewable failure
+ * resent with manualReview=1 is saved as pending for a verifier.
  */
 async function submitEkyc(req, res) {
   const { fullName, icNumber } = req.body;
@@ -63,15 +78,19 @@ async function submitEkyc(req, res) {
   if (ai.error)
     return res.status(503).json({ error: `The identity check service is unavailable (${ai.error}). Please try again shortly.` });
 
-  // There is no admin-review state, so the service's "review" is refused like "fail".
-  if (ai.decision !== "pass") {
+  // A name-only "review" (IC number and face both passed) with a close-enough name
+  // may be sent to a verifier instead of being refused.
+  const reviewable = isReviewable(ai);
+  const toReview = ai.decision !== "pass" && reviewable && req.body.manualReview === "1";
+  if (ai.decision !== "pass" && !toReview) {
     const failures = (ai.reasons || []).map((r) => toFailure(r, ai.checks));
     if (!failures.length) failures.push({ code: "unknown", message: "We couldn't confirm your identity. Please try again." });
-    return res.status(422).json({ error: failures[0].message, failures });
+    return res.status(422).json({ error: failures[0].message, failures, reviewable });
   }
 
   checks.ocr = { icNumberMatches: true, nameScore: ai.checks.name.score };
   checks.faceMatch = { similarity: ai.checks.face.similarity, threshold: ai.checks.face.threshold };
+  if (toReview) checks.manualReview = { reasons: ai.reasons };
 
   try {
     // Leftovers from the old admin-review flow would block the unique index.
@@ -81,7 +100,7 @@ async function submitEkyc(req, res) {
          (user_id, full_name, ic_number_masked, ic_hash, date_of_birth, gender,
           ic_front, ic_front_mime, ic_front_hash, ic_back, ic_back_mime, ic_back_hash,
           selfie, selfie_mime, selfie_hash, checks, status, reviewed_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'verified',now())
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        RETURNING id, status`,
       [
         req.user.userId,
@@ -100,6 +119,8 @@ async function submitEkyc(req, res) {
         files.selfie.mimetype,
         hashes.selfie,
         checks,
+        toReview ? "pending" : "verified",
+        toReview ? null : new Date(),
       ]
     );
     res.status(201).json({ submission: row, checks });
@@ -171,4 +192,4 @@ async function requireEkyc(req, res, next) {
   next();
 }
 
-module.exports = { submitEkyc, getMyEkyc, listEkyc, getEkycFile, reviewEkyc, requireEkyc };
+module.exports = { isReviewable, submitEkyc, getMyEkyc, listEkyc, getEkycFile, reviewEkyc, requireEkyc };

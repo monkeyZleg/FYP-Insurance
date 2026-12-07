@@ -18,17 +18,26 @@ interface Submission {
   date_of_birth: string;
   has_ic_back: boolean;
   // Older rows saved faceMatch in other shapes (a string, { error }, ...), so nothing here is guaranteed.
-  checks: { faceMatch?: { similarity?: unknown; threshold?: unknown } } | null;
+  checks: {
+    faceMatch?: { similarity?: unknown; threshold?: unknown };
+    ocr?: { nameScore?: unknown };
+    manualReview?: unknown; // set when the name didn't match and the user asked for a manual review
+  } | null;
   submitted_at: string;
   account: { full_name: string; email: string };
 }
 
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-MY", { day: "2-digit", month: "short", year: "numeric" });
 const age = (dob: string) => Math.floor((Date.now() - new Date(dob).getTime()) / 31_557_600_000);
+const nameMismatch = (s: Submission) => !!s.checks?.manualReview;
 function firstPass(s: Submission) {
   const fm = s.checks?.faceMatch;
-  if (typeof fm?.similarity !== "number") return "Passed";
-  return `Passed (face similarity ${fm.similarity.toFixed(2)}${typeof fm.threshold === "number" ? `, needs ≥ ${fm.threshold}` : ""})`;
+  const face = typeof fm?.similarity === "number" ? `face similarity ${fm.similarity.toFixed(2)}${typeof fm.threshold === "number" ? `, needs ≥ ${fm.threshold}` : ""}` : "";
+  if (nameMismatch(s)) {
+    const ns = s.checks?.ocr?.nameScore;
+    return `Name mismatch${typeof ns === "number" ? ` (name score ${ns.toFixed(2)})` : ""}, IC and face passed${face ? ` (${face})` : ""}`;
+  }
+  return face ? `Passed (${face})` : "Passed";
 }
 
 export default function VerifierEkycPage() {
@@ -145,7 +154,7 @@ export default function VerifierEkycPage() {
             </div>
             <div>
               <dt className="t-caption text-fg-2">1st-pass biometric result</dt>
-              <dd className="text-[var(--success)]">{firstPass(viewing)}</dd>
+              <dd className={nameMismatch(viewing) ? "text-[var(--caution)]" : "text-[var(--success)]"}>{firstPass(viewing)}</dd>
             </div>
           </dl>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
