@@ -23,9 +23,9 @@ router.post("/", policyholderAuth, (req, res, next) =>
 );
 router.get("/me", policyholderAuth, getMyEkyc);
 
-// Admin review
-router.get("/", rbac("admin"), listEkyc);
-router.get("/:id/file/:kind", rbac("admin"), getEkycFile);
-router.patch("/:id/review", rbac("admin"), reviewEkyc);
+// Staff second-pass review
+router.get("/", rbac("admin", "verifier"), listEkyc);
+router.get("/:id/file/:kind", rbac("admin", "verifier"), getEkycFile);
+router.patch("/:id/review", rbac("admin", "verifier"), reviewEkyc);
 
 module.exports = router;

@@ -21,11 +21,15 @@ export default function PlansPage() {
   const { token } = useRole();
   // Only false (known unverified) shows the notice: no flash while loading or if the check fails.
   const [ekycVerified, setEkycVerified] = useState<boolean | null>(null);
+  const [ekycPending, setEkycPending] = useState(false);
 
   useEffect(() => {
     if (!token) return;
     apiFetchAuth("/api/ekyc/me", {}, token)
-      .then((d) => setEkycVerified(Boolean(d.verified)))
+      .then((d) => {
+        setEkycVerified(Boolean(d.verified));
+        setEkycPending(d.submission?.status === "pending");
+      })
       .catch(() => setEkycVerified(null));
   }, [token]);
 
@@ -57,7 +61,12 @@ export default function PlansPage() {
 
       {error && <InfoBar severity="error" className="mb-4">{error}</InfoBar>}
 
-      {ekycVerified === false && (
+      {ekycVerified === false && ekycPending && (
+        <InfoBar className="mb-4" severity="warning" title="Your identity is being reviewed">
+          A verifier is checking your eKYC submission. You can buy a policy once it&apos;s approved.
+        </InfoBar>
+      )}
+      {ekycVerified === false && !ekycPending && (
         <InfoBar
           className="mb-4"
           title="Verify your identity before you buy"
