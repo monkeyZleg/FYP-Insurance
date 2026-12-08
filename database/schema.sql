@@ -110,3 +110,21 @@ CREATE TABLE IF NOT EXISTS ekyc_submissions (
 CREATE UNIQUE INDEX IF NOT EXISTS ekyc_live_user_uniq ON ekyc_submissions (user_id) WHERE status IN ('pending','verified');
 CREATE UNIQUE INDEX IF NOT EXISTS ekyc_live_ic_uniq   ON ekyc_submissions (ic_hash) WHERE status IN ('pending','verified');
 CREATE INDEX IF NOT EXISTS ekyc_status_idx ON ekyc_submissions (status, submitted_at);
+
+-- One row per policy bought (see migrate-policy-purchases.sql for notes).
+CREATE TABLE IF NOT EXISTS policy_purchases (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  policy_id     UUID NOT NULL UNIQUE REFERENCES policies(id) ON DELETE CASCADE,
+  user_id       UUID REFERENCES users(id),
+  holder_id     TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('new','renewal')),
+  policy_type   TEXT NOT NULL,
+  plan_id       INT NOT NULL,
+  plan_name     TEXT NOT NULL,
+  premium       NUMERIC(12,2) NOT NULL,                 -- RM
+  payment_mode  TEXT NOT NULL,
+  instalments   INT NOT NULL,
+  tx_hash       TEXT,                                   -- createPolicy / renewPolicy transaction
+  purchased_at  TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS policy_purchases_holder_id_idx ON policy_purchases (holder_id);

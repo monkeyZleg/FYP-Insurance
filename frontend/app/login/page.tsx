@@ -106,7 +106,7 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
   return (
     <div className="w-full">
         <div className="enter">
-          <Mascot mood="neutral" className="mb-5 h-14 w-14" />
+          {/* <Mascot mood="neutral" className="mb-5 h-14 w-14" /> */}
           <h1 className="t-title text-fg">Welcome back</h1>
           <p className="mt-1 t-body text-fg-2">Choose your role, then sign in with your email and password.</p>
         </div>
