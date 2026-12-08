@@ -44,7 +44,7 @@ function AuthScene({ className }: { className: string }) {
   return (
     <div aria-hidden className={`relative z-10 hidden min-h-[560px] overflow-hidden rounded-[16px] lg:block ${className}`}>
       <WaveMesh className="absolute inset-0 h-full w-full" />
-      <div className="absolute inset-x-0 top-0 p-8 text-white">
+      <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-[#0a1a3f] via-[#0a1a3f]/70 to-transparent p-8 pb-16 text-white">
         <p className="font-display text-[28px] font-semibold leading-[1.1] tracking-[-0.02em]">Every claim, on the record.</p>
         <p className="mt-2 t-body text-white/75">Status changes on Ethereum, documents fingerprinted with SHA-256.</p>
       </div>
