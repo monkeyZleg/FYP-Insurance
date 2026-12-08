@@ -13,7 +13,6 @@ import {
 } from "@fluentui/react-icons";
 import { authApi } from "@/api";
 import Mascot from "@/components/mascot/Mascot";
-import AuthLayout from "@/components/landing/AuthLayout";
 import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
 import type { UserRole } from "@/types";
@@ -62,7 +61,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout>
+    <>
       <div className="w-full max-w-[420px]">
         <div className="enter">
           <Mascot mood="neutral" className="mb-5 h-14 w-14" />
@@ -169,6 +168,6 @@ export default function LoginPage() {
           </p>
         </form>
       </div>
-    </AuthLayout>
+    </>
   );
 }

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { ArrowRightRegular, CheckmarkCircleFilled, EyeOffRegular, EyeRegular } from "@fluentui/react-icons";
 import { authApi } from "@/api";
 import Mascot from "@/components/mascot/Mascot";
-import AuthLayout from "@/components/landing/AuthLayout";
 import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
 
@@ -33,7 +32,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthLayout>
+    <>
       <div className="w-full max-w-[420px]">
         {done ? (
           <div className="pop-in text-center">
@@ -129,6 +128,6 @@ export default function RegisterPage() {
           </Link>
         </p>
       </div>
-    </AuthLayout>
+    </>
   );
 }
