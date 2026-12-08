@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CheckmarkCircleFilled } from "@fluentui/react-icons";
-import Bloom from "@/components/landing/Bloom";
 import Logo from "@/components/ui/Logo";
 import { ThemeCycleButton } from "@/components/ui/ThemeSwitcher";
 
@@ -17,9 +16,6 @@ export default function AuthLayout({ children, aside }: { children: ReactNode; a
     <main className="mica relative grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <aside className="relative isolate hidden overflow-hidden lg:flex lg:flex-col lg:justify-between p-10 xl:p-14 text-white">
         <div aria-hidden className="absolute inset-0 -z-20 bg-[linear-gradient(150deg,#0e1d52_0%,#1f3c9c_42%,#3a63e0_100%)]" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-80 -right-72 -z-10 w-[820px] opacity-70 mix-blend-screen">
-          <Bloom className="w-full" />
-        </div>
         <div aria-hidden className="absolute inset-0 -z-10 opacity-[0.07] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:22px_22px]" />
         <Link href="/" className="w-fit rounded-[var(--radius-control)] [&_.text-fg]:!text-white [&_.text-accent-text]:!text-[#93b1ff]">
           <Logo size={28} />
