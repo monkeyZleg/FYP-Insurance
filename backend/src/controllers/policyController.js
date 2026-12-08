@@ -17,7 +17,8 @@ const { buildPolicyViews } = require("../services/policyView");
  *   blockchain  PolicyRegistry: plan, premium, payment mode, instalments paid,
  *               start / end / pay-by dates, status (computed from time), and
  *               every payment as an event.
- *   database    only the link to the owning account and the display number.
+ *   database    the link to the owning account and the display number, plus a
+ *               policy_purchases row per purchase (a copy of the terms bought).
  * Reads join the two in services/policyView.js.
  */
 
@@ -35,11 +36,35 @@ async function findOwnPolicy(id, holderId) {
   return db.one("SELECT * FROM policies WHERE id = $1 AND holder_id = $2", [id, holderId]);
 }
 
-/** Save the database link for a policy just created on-chain. */
-function insertPolicyLink(onChainPolicyId, user, type) {
+/**
+ * Save the database link for a policy just created on-chain, and its purchase
+ * record in policy_purchases. One statement, so both rows land or neither does.
+ */
+function insertPolicyLink(onChain, user, p) {
   return db.one(
-    `INSERT INTO policies (on_chain_policy_id, policyholder_id, holder_id, policy_number) VALUES ($1, $2, $3, $4) RETURNING *`,
-    [onChainPolicyId, user.userId, user.holderId, genPolicyNumber(type)]
+    `WITH pol AS (
+       INSERT INTO policies (on_chain_policy_id, policyholder_id, holder_id, policy_number)
+       VALUES ($1, $2, $3, $4) RETURNING *
+     ), buy AS (
+       INSERT INTO policy_purchases
+         (policy_id, user_id, holder_id, kind, policy_type, plan_id, plan_name, premium, payment_mode, instalments, tx_hash)
+       SELECT id, $2, $3, $5, $6, $7, $8, $9, $10, $11, $12 FROM pol
+     )
+     SELECT * FROM pol`,
+    [
+      onChain.onChainPolicyId,
+      user.userId,
+      user.holderId,
+      genPolicyNumber(p.type),
+      p.kind,
+      p.type,
+      p.planId,
+      getPlan(p.planId)?.name ?? `Plan ${p.planId}`,
+      p.premiumRM,
+      p.paymentMode,
+      p.instalments,
+      onChain.txHash,
+    ]
   );
 }
 
@@ -66,7 +91,14 @@ async function createPolicy(req, res) {
 
   let row;
   try {
-    row = await insertPolicyLink(onChain.onChainPolicyId, req.user, plan.type);
+    row = await insertPolicyLink(onChain, req.user, {
+      kind: "new",
+      type: plan.type,
+      planId: plan.planId,
+      premiumRM: plan.premiumRM,
+      paymentMode,
+      instalments,
+    });
   } catch (err) {
     return res.status(500).json({
       error: `Policy #${onChain.onChainPolicyId} was recorded on-chain, but saving its account link failed: ${err.message}`,
@@ -136,7 +168,14 @@ async function renewPolicy(req, res) {
 
   let row;
   try {
-    row = await insertPolicyLink(onChain.onChainPolicyId, req.user, oldChain.policyType);
+    row = await insertPolicyLink(onChain, req.user, {
+      kind: "renewal",
+      type: oldChain.policyType,
+      planId: oldChain.planId,
+      premiumRM: oldChain.premiumRM,
+      paymentMode,
+      instalments,
+    });
   } catch (err) {
     return res.status(500).json({
       error: `Policy #${onChain.onChainPolicyId} was recorded on-chain, but saving its account link failed: ${err.message}`,
