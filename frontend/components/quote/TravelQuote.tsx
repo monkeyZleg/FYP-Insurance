@@ -175,7 +175,7 @@ export default function TravelQuote() {
               <p className="mt-4 t-caption text-fg-3">
                 Estimate only. This demo does not send messages or save your details, and the final premium is confirmed by the insurer.
               </p>
-              <Link href="/register" className="btn btn-accent btn-lg mt-4 !rounded-full">
+              <Link href="/login?mode=register" className="btn btn-accent btn-lg mt-4 !rounded-full">
                 Create an account to buy
               </Link>
             </section>

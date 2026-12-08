@@ -419,7 +419,7 @@ export default function Home() {
               <ArrowRightRegular />
             </Link>
             <Link
-              href="/register"
+              href="/login?mode=register"
               className="btn btn-xl !border-white/25 ![background-image:none] !bg-white/10 !text-white hover:!bg-white/20"
             >
               Create an account
@@ -644,7 +644,7 @@ function SiteNav() {
         </div>
         <div className="ml-auto flex items-center gap-1.5">
           <ThemeCycleButton />
-          <Link href="/register" className="btn btn-subtle hidden sm:inline-flex">
+          <Link href="/login?mode=register" className="btn btn-subtle hidden sm:inline-flex">
             Create account
           </Link>
           <Link href="/login" className="btn btn-accent">
@@ -673,7 +673,7 @@ function SiteNav() {
               {l.label}
             </a>
           ))}
-          <Link href="/register" className="flex h-11 items-center rounded-[var(--radius-control)] px-3 t-body text-fg hover:bg-[var(--subtle-fill-secondary)]">
+          <Link href="/login?mode=register" className="flex h-11 items-center rounded-[var(--radius-control)] px-3 t-body text-fg hover:bg-[var(--subtle-fill-secondary)]">
             Create account
           </Link>
         </div>

@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import Logo from "@/components/ui/Logo";
 import WaveMesh from "@/components/landing/WaveMesh";
@@ -8,11 +7,9 @@ import { ThemeCycleButton } from "@/components/ui/ThemeSwitcher";
 
 /**
  * Sign-in layout: one floating card, form on the left, illustration on the right.
- * Shared by /login and /register through app/(auth)/layout.tsx, so it stays
- * mounted between them and the two halves can swap sides with a slide.
+ * `swapped` puts the form on the right and the illustration on the left, with a slide.
  */
-export default function AuthLayout({ children }: { children: ReactNode }) {
-  const swapped = usePathname() === "/register";
+export default function AuthLayout({ children, swapped = false }: { children: ReactNode; swapped?: boolean }) {
   const slide = "transition-transform duration-700 ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none";
   return (
     <main className="mica relative flex min-h-screen flex-col">
@@ -26,10 +23,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className="flex flex-1 flex-col items-center justify-center px-4 pb-10 sm:px-6">
         <div className="enter grid w-full max-w-[1040px] overflow-hidden rounded-[24px] border border-[var(--card-stroke)] bg-[var(--solid-quarternary)] p-3 shadow-[var(--shadow-dialog)] lg:grid-cols-2">
           <div className={`flex items-center justify-center px-1 py-8 sm:px-10 sm:py-10 ${slide} ${swapped ? "lg:translate-x-full" : ""}`}>
-            {/* Re-keyed so the new form fades in while the panels pass each other. */}
-            <div key={swapped ? "register" : "login"} className="enter flex w-full justify-center">
-              {children}
-            </div>
+            {children}
           </div>
           <AuthScene className={`${slide} ${swapped ? "lg:-translate-x-full" : ""}`} />
         </div>

@@ -242,7 +242,7 @@ export default function VehicleQuote({ kind }: { kind: VehicleKind }) {
                 severity="success"
                 title={`Your quote is ready, ${f.name.trim().split(" ")[0]}.`}
                 action={
-                  <Link href="/register" className="btn btn-accent">
+                  <Link href="/login?mode=register" className="btn btn-accent">
                     Create an account to buy
                   </Link>
                 }

@@ -156,7 +156,7 @@ export default function HealthQuote() {
 
         <Bar
           action={
-            <Link href="/register" className="btn btn-accent btn-lg !rounded-full">
+            <Link href="/login?mode=register" className="btn btn-accent btn-lg !rounded-full">
               Continue
             </Link>
           }
