@@ -79,6 +79,9 @@ async function recordPaymentOnChain(onChainPolicyId, amountRM) {
   const contract = getClaimPool();
   const refHash = randomRefHash();
   const receipt = await callRelayer(contract, "depositPremium", [onChainPolicyId, Math.round(amountRM * 100), refHash]);
+  // An address with no contract accepts the call and emits nothing.
+  if (!findEventArgs(receipt, contract, "PremiumDeposited"))
+    throw new Error(`Payment was not recorded: no ClaimPool at CLAIM_POOL_ADDRESS ${await contract.getAddress()}`);
   return { txHash: receipt.hash, refHash };
 }
 
@@ -128,10 +131,6 @@ async function getPolicyOnChain(onChainPolicyId) {
     premiumRM: Number(p.premium) / 100,
     status: POLICY_STATUS_NAMES[Number(status)],
   };
-}
-
-async function getPoliciesOnChain(ids) {
-  return Promise.all(ids.map((id) => getPolicyOnChain(id)));
 }
 
 /**
@@ -188,7 +187,6 @@ module.exports = {
   renewPolicyOnChain,
   getEffectiveStatus,
   getPolicyOnChain,
-  getPoliciesOnChain,
   getPolicyCreateTxHashes,
   getPaymentHistory,
   checkEligibility,

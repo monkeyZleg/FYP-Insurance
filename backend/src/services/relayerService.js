@@ -131,12 +131,18 @@ function getClaimRegistryReadOnly() {
   return new ethers.Contract(process.env.CLAIM_REGISTRY_ADDRESS || ethers.ZeroAddress, CLAIM_REGISTRY_ABI, provider);
 }
 
+// Unset, a payment would be sent to address 0: it "succeeds" and records nothing.
+function claimPoolAddress() {
+  if (!process.env.CLAIM_POOL_ADDRESS) throw new Error("CLAIM_POOL_ADDRESS is not set in backend/.env (see the deploy script's output)");
+  return process.env.CLAIM_POOL_ADDRESS;
+}
+
 function getClaimPool() {
-  return new ethers.Contract(process.env.CLAIM_POOL_ADDRESS || ethers.ZeroAddress, CLAIM_POOL_ABI, relayerWallet);
+  return new ethers.Contract(claimPoolAddress(), CLAIM_POOL_ABI, relayerWallet);
 }
 
 function getClaimPoolReadOnly() {
-  return new ethers.Contract(process.env.CLAIM_POOL_ADDRESS || ethers.ZeroAddress, CLAIM_POOL_ABI, provider);
+  return new ethers.Contract(claimPoolAddress(), CLAIM_POOL_ABI, provider);
 }
 
 /** MYRT token, at the address the pool reports (no separate env var needed). */

@@ -1,5 +1,5 @@
 const db = require("./db");
-const { getPoliciesOnChain, getPolicyCreateTxHashes } = require("./policyChainService");
+const { getPolicyOnChain, getPolicyCreateTxHashes } = require("./policyChainService");
 const { getPlan } = require("../constants/policyPlans");
 
 /*
@@ -35,19 +35,46 @@ function merge(row, chain, createTx, previousIds) {
   };
 }
 
+/**
+ * Rows that still match the chain. A local Hardhat node forgets everything on
+ * restart while the database keeps the rows, so an old row's on-chain id may be
+ * gone (PolicyNotFound), belong to someone else, or be reused by a newer row.
+ * Keeps the newest row per on-chain id whose holder matches; drops the rest.
+ */
+function currentRows(rows, results) {
+  const newest = new Map();
+  rows.forEach((row, i) => {
+    const r = results[i];
+    if (r.status === "rejected") {
+      if (!/PolicyNotFound|CALL_EXCEPTION/.test(`${r.reason?.code} ${r.reason?.message}`)) throw r.reason; // RPC down etc.
+      return;
+    }
+    if (String(r.value.holderId).toLowerCase() !== String(row.holder_id).toLowerCase()) return;
+    const key = String(row.on_chain_policy_id);
+    const seen = newest.get(key);
+    if (!seen || new Date(row.created_at) > new Date(seen.row.created_at)) newest.set(key, { row, chain: r.value });
+  });
+  return rows.map((row) => newest.get(String(row.on_chain_policy_id))).filter((m, i) => m && m.row === rows[i]);
+}
+
 /** Joins database policy rows with their on-chain records, in the order given. */
 async function buildPolicyViews(rows) {
-  const live = rows.filter((r) => r.on_chain_policy_id != null);
-  if (live.length === 0) return [];
+  const candidates = rows.filter((r) => r.on_chain_policy_id != null);
+  if (candidates.length === 0) return [];
+  const results = await Promise.allSettled(candidates.map((r) => getPolicyOnChain(r.on_chain_policy_id)));
+  const matched = currentRows(candidates, results);
+  if (matched.length === 0) return [];
+  const live = matched.map((m) => m.row);
+  const chains = matched.map((m) => m.chain);
   const ids = live.map((r) => r.on_chain_policy_id);
 
-  const [chains, txHashes] = await Promise.all([getPoliciesOnChain(ids), getPolicyCreateTxHashes(ids)]);
+  const txHashes = await getPolicyCreateTxHashes(ids);
 
   // Renewals point at the previous policy by its on-chain id; the app links by database id.
   const previousOnChain = [...new Set(chains.map((c) => c.previousOnChainPolicyId).filter(Boolean))];
   const previousIds = new Map();
   if (previousOnChain.length > 0) {
-    const data = await db.query("SELECT id, on_chain_policy_id FROM policies WHERE on_chain_policy_id = ANY($1::bigint[])", [
+    const data = await db.query("SELECT id, on_chain_policy_id FROM policies WHERE on_chain_policy_id = ANY($1::bigint[]) ORDER BY created_at", [
       previousOnChain.map(String),
     ]);
     for (const p of data) previousIds.set(String(p.on_chain_policy_id), p.id);
@@ -56,4 +83,4 @@ async function buildPolicyViews(rows) {
   return live.map((row, i) => merge(row, chains[i], txHashes.get(String(row.on_chain_policy_id)), previousIds));
 }
 
-module.exports = { buildPolicyViews };
+module.exports = { buildPolicyViews, currentRows };

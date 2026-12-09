@@ -126,7 +126,15 @@ export default function MyPoliciesPage() {
 
                   <div className="text-right">
                     <p className="font-display text-[22px] font-semibold leading-7 text-fg tabular-nums">RM {p.premium.toLocaleString()}</p>
-                    <p className="t-caption text-fg-2">{p.payment_mode === "PayNow" ? "Paid in full" : p.payment_mode === "Instalment" ? "Instalments" : "Pay later"}</p>
+                    <p className="t-caption text-fg-2">
+                      {p.paid_instalments >= p.total_instalments
+                        ? "Paid in full"
+                        : p.payment_mode === "Instalment"
+                          ? `Instalments · ${p.paid_instalments}/${p.total_instalments} paid`
+                          : p.payment_mode === "PayLater"
+                            ? "Pay later"
+                            : "Not paid yet"}
+                    </p>
                   </div>
 
                   <div className="flex w-full flex-wrap gap-2 sm:w-auto">

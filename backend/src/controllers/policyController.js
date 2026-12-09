@@ -123,6 +123,8 @@ async function recordPayment(req, res) {
   } catch (err) {
     return chainReadFailed(res, err);
   }
+  // A row left from before a chain reset can point at someone else's policy.
+  if (chain.holderId.toLowerCase() !== row.holder_id.toLowerCase()) return res.status(404).json({ error: "Policy not found" });
 
   const amount =
     chain.paymentMode === "Instalment" ? Math.round((chain.premiumRM / chain.totalInstalments) * 100) / 100 : chain.premiumRM;
@@ -155,6 +157,7 @@ async function renewPolicy(req, res) {
   } catch (err) {
     return chainReadFailed(res, err);
   }
+  if (oldChain.holderId.toLowerCase() !== old.holder_id.toLowerCase()) return res.status(404).json({ error: "Policy not found" });
 
   const instalments = paymentMode === "Instalment" ? Number(instalmentCount) || 3 : 1;
 

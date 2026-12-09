@@ -34,12 +34,13 @@ CREATE TABLE users (
 -- payment live in PolicyRegistry.sol and are read from the chain.
 CREATE TABLE policies (
   id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  on_chain_policy_id   BIGINT UNIQUE NOT NULL,
+  on_chain_policy_id   BIGINT NOT NULL,  -- not UNIQUE: a local chain restart reuses ids (see policyView.js)
   policyholder_id      UUID REFERENCES users(id),
   holder_id            TEXT NOT NULL,
   policy_number        TEXT UNIQUE NOT NULL,
   created_at           TIMESTAMPTZ DEFAULT now()
 );
+CREATE INDEX policies_on_chain_policy_id_idx ON policies (on_chain_policy_id);
 
 -- Claims table: the case file only. Status, assigned verifier, decision,
 -- approved payout, service charge, net payout, flags, document and form
