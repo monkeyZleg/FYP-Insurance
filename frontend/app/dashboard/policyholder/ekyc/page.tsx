@@ -190,7 +190,7 @@ function EkycFlow() {
             <label htmlFor="fullName" className="field-label">
               Full name (as on MyKad)
             </label>
-            <input id="fullName" className="textbox" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name" autoComplete="name" />
+            <input id="fullName" className="textbox" value={fullName} onChange={(e) => setFullName(e.target.value.toUpperCase())} placeholder="Full Name" autoComplete="name" />
           </div>
 
           <div>
