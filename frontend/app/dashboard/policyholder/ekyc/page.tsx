@@ -90,12 +90,10 @@ export default function EkycPage() {
 
 function EkycFlow() {
   const next = safeNext(useSearchParams().get("next"));
-  const { token, userName } = useRole();
+  const { token } = useRole();
   const [submission, setSubmission] = useState<EkycSubmission | null>(null);
   const [loading, setLoading] = useState(true);
-  // null until the user edits it: prefill from the account name.
-  const [nameInput, setFullName] = useState<string | null>(null);
-  const fullName = nameInput ?? userName ?? "";
+  const [fullName, setFullName] = useState("");
   const [icNumber, setIcNumber] = useState("");
   const [files, setFiles] = useState<Partial<Record<CardKey, File>>>({});
   const [previews, setPreviews] = useState<Partial<Record<CardKey, string>>>({});
@@ -192,7 +190,7 @@ function EkycFlow() {
             <label htmlFor="fullName" className="field-label">
               Full name (as on MyKad)
             </label>
-            <input id="fullName" className="textbox" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+            <input id="fullName" className="textbox" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name" autoComplete="name" />
           </div>
 
           <div>
