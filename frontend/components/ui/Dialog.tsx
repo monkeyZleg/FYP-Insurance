@@ -34,7 +34,10 @@ export default function Dialog({
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const node = ref.current;
-    const first = node?.querySelector<HTMLElement>("input, select, textarea, button:not([disabled])");
+    // Links only as a fallback, so a dialog whose actions are links still takes focus.
+    const first =
+      node?.querySelector<HTMLElement>("input, select, textarea, button:not([disabled])") ??
+      node?.querySelector<HTMLElement>("a[href]");
     first?.focus();
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";

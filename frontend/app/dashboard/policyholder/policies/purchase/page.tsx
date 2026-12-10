@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRole } from "@/hooks/useRole";
 import { apiFetchAuth } from "@/lib/api";
@@ -31,6 +31,7 @@ import {
 } from "@fluentui/react-icons";
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import Dialog from "@/components/ui/Dialog";
 import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
 import CategoryGlyph from "@/components/ui/CategoryGlyph";
@@ -59,7 +60,6 @@ function PurchaseFlow() {
   // null: the status request failed, so we don't know (show Retry, not the gate).
   const [ekycVerified, setEkycVerified] = useState<boolean | null>(false);
   const [ekycAttempt, setEkycAttempt] = useState(0);
-  const gateHeading = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -88,10 +88,6 @@ function PurchaseFlow() {
     })();
   }, [token, planId, renewId, payId, ekycAttempt]);
 
-  // Move focus to the gate when it replaces the steps, so screen readers announce it.
-  useEffect(() => {
-    if (loaded && ekycVerified === false) gateHeading.current?.focus();
-  }, [loaded, ekycVerified]);
 
   if (!token) return <EmptyState icon={LockClosedRegular} title="Please log in to continue." />;
   if (!loaded) return <PurchaseSkeleton />;
@@ -117,23 +113,26 @@ function PurchaseFlow() {
   if (!ekycVerified) {
     const here = `/dashboard/policyholder/policies/purchase?${params.toString()}`;
     return (
-      <div ref={gateHeading} tabIndex={-1} className="outline-none">
-        <EmptyState
-          icon={ShieldCheckmarkRegular}
-          title="Verify your identity first"
-          body="You need a verified eKYC (MyKad + face scan) before you can buy, renew or pay for a policy."
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Link href={`/dashboard/policyholder/ekyc?next=${encodeURIComponent(here)}`} className="btn btn-accent">
-                Verify now
-              </Link>
-              <Link href="/dashboard/policyholder/policies/plans" className="btn">
-                Back to plans
-              </Link>
-            </div>
-          }
-        />
-      </div>
+      <Dialog
+        title={
+          <span className="flex items-center gap-2">
+            <ShieldCheckmarkRegular className="text-accent-text" fontSize={24} aria-hidden /> Verify your identity first
+          </span>
+        }
+        onClose={() => router.push("/dashboard/policyholder/policies/plans")}
+        footer={
+          <>
+            <Link href={`/dashboard/policyholder/ekyc?next=${encodeURIComponent(here)}`} className="btn btn-accent">
+              Verify now
+            </Link>
+            <Link href="/dashboard/policyholder/policies/plans" className="btn">
+              Back to plans
+            </Link>
+          </>
+        }
+      >
+        You need a verified eKYC (MyKad + face scan) before you can buy, renew or pay for a policy.
+      </Dialog>
     );
   }
 
