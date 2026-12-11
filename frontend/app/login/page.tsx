@@ -16,7 +16,7 @@ import AuthLayout from "@/components/landing/AuthLayout";
 import Mascot from "@/components/mascot/Mascot";
 import Spinner from "@/components/ui/Spinner";
 import type { UserRole } from "@/types";
-import { useErrorToast } from "@/lib/notify";
+import { notify, useErrorToast } from "@/lib/notify";
 
 const ROLES: { role: UserRole; label: string; Icon: typeof PeopleRegular }[] = [
   { role: "policyholder", label: "Policyholder", Icon: PersonRegular },
@@ -101,6 +101,7 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
     else localStorage.removeItem("holderId");
     if (data.walletAddress) localStorage.setItem("wallet", data.walletAddress);
     else localStorage.removeItem("wallet");
+    notify.success("Successfully logged in", data.name ? `Welcome back, ${data.name}.` : undefined);
     router.push(`/dashboard/${data.role}`);
   }
 

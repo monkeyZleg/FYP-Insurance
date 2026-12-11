@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import type { UserRole } from "@/types";
+import { notify } from "@/lib/notify";
 
 function subscribe(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -32,6 +33,7 @@ export function useRole() {
     localStorage.removeItem("userName");
     localStorage.removeItem("userId");
     localStorage.removeItem("holderId");
+    notify.success("Successfully logged out");
     router.push("/login");
   }
 
