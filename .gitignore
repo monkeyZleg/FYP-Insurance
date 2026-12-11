@@ -17,3 +17,7 @@ dist/
 .DS_Store
 deployments/
 .venv/
+
+# Firebase service account keys (backend/.env points at it)
+backend/firebase-service-account.json
+*firebase-adminsdk*.json

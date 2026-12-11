@@ -33,39 +33,42 @@ function chainReadFailed(res, err) {
 
 /** The caller's own policy row (database link only), or null. */
 async function findOwnPolicy(id, holderId) {
-  return db.one("SELECT * FROM policies WHERE id = $1 AND holder_id = $2", [id, holderId]);
+  const row = await db.getById("policies", id);
+  return row && row.holder_id === holderId ? row : null;
 }
 
 /**
  * Save the database link for a policy just created on-chain, and its purchase
- * record in policy_purchases. One statement, so both rows land or neither does.
+ * record in policy_purchases. One batch, so both documents land or neither does.
  */
-function insertPolicyLink(onChain, user, p) {
-  return db.one(
-    `WITH pol AS (
-       INSERT INTO policies (on_chain_policy_id, policyholder_id, holder_id, policy_number)
-       VALUES ($1, $2, $3, $4) RETURNING *
-     ), buy AS (
-       INSERT INTO policy_purchases
-         (policy_id, user_id, holder_id, kind, policy_type, plan_id, plan_name, premium, payment_mode, instalments, tx_hash)
-       SELECT id, $2, $3, $5, $6, $7, $8, $9, $10, $11, $12 FROM pol
-     )
-     SELECT * FROM pol`,
-    [
-      onChain.onChainPolicyId,
-      user.userId,
-      user.holderId,
-      genPolicyNumber(p.type),
-      p.kind,
-      p.type,
-      p.planId,
-      getPlan(p.planId)?.name ?? `Plan ${p.planId}`,
-      p.premiumRM,
-      p.paymentMode,
-      p.instalments,
-      onChain.txHash,
-    ]
-  );
+async function insertPolicyLink(onChain, user, p) {
+  const id = db.newId();
+  const createdAt = db.now();
+  const row = {
+    on_chain_policy_id: Number(onChain.onChainPolicyId),
+    policyholder_id: user.userId,
+    holder_id: user.holderId,
+    policy_number: genPolicyNumber(p.type),
+    created_at: createdAt,
+  };
+  const batch = db.firestore.batch();
+  batch.create(db.col("policies").doc(id), row);
+  batch.create(db.col("policy_purchases").doc(db.newId()), {
+    policy_id: id,
+    user_id: user.userId,
+    holder_id: user.holderId,
+    kind: p.kind,
+    policy_type: p.type,
+    plan_id: p.planId,
+    plan_name: getPlan(p.planId)?.name ?? `Plan ${p.planId}`,
+    premium: p.premiumRM,
+    payment_mode: p.paymentMode,
+    instalments: p.instalments,
+    tx_hash: onChain.txHash,
+    created_at: createdAt,
+  });
+  await batch.commit();
+  return { id, ...row, created_at: createdAt.toDate() };
 }
 
 async function listPlans(req, res) {
@@ -196,7 +199,7 @@ async function renewPolicy(req, res) {
 async function getMyPolicies(req, res) {
   let rows;
   try {
-    rows = await db.query("SELECT * FROM policies WHERE holder_id = $1 ORDER BY created_at DESC", [req.user.holderId]);
+    rows = await db.findWhere("policies", { holder_id: req.user.holderId }, { orderBy: "created_at", desc: true });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -228,7 +231,7 @@ async function getEligibility(req, res) {
   if (!mappedType)
     return res.json({ eligible: false, reasonCode: "TYPE_MISMATCH", message: "This insurance type has no matching policy plan" });
 
-  const policy = await db.one("SELECT on_chain_policy_id FROM policies WHERE id = $1", [id]);
+  const policy = await db.getById("policies", id);
   if (!policy) return res.status(404).json({ error: "Policy not found" });
 
   const result = await checkEligibility(policy.on_chain_policy_id, req.user.holderId, mappedType, incidentDate);

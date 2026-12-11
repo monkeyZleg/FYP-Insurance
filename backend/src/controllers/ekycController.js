@@ -1,13 +1,48 @@
 const db = require("../services/db");
+const { uploadFile, downloadFile, deleteFiles } = require("../services/storageService");
 const { runChecks, verifyIdentity, maskIc, hashIc } = require("../services/ekycService");
 
-// Never send the image bytes in a listing.
-const SUMMARY = `
-  SELECT e.id, e.user_id, e.full_name, e.ic_number_masked, e.date_of_birth, e.gender,
-         e.ic_back IS NOT NULL AS has_ic_back, e.ic_front_hash, e.ic_back_hash, e.selfie_hash,
-         e.checks, e.status, e.reject_reason, e.reviewed_at, e.submitted_at,
-         json_build_object('full_name', u.full_name, 'email', u.email) AS account
-  FROM ekyc_submissions e JOIN users u ON u.id = e.user_id`;
+/*
+ * eKYC submissions live in Firestore (ekyc_submissions) and the three images
+ * in Cloud Storage under ekyc/<userId>/<submissionId>/. Only the paths are
+ * kept in Firestore, and the images are only served to staff.
+ *
+ * "One live submission per account and per IC number" (the old partial
+ * UNIQUE indexes) is enforced with two unique_keys documents created in the
+ * same atomic batch as the submission. They are removed when a submission
+ * is rejected, so the policyholder can try again.
+ */
+const LIVE_USER = "ekyc_user";
+const LIVE_IC = "ekyc_ic";
+
+/** What the API returns for a submission: never the image paths or bytes. */
+function summary(row, account) {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    full_name: row.full_name,
+    ic_number_masked: row.ic_number_masked,
+    date_of_birth: row.date_of_birth,
+    gender: row.gender ?? null,
+    has_ic_back: Boolean(row.ic_back_path),
+    ic_front_hash: row.ic_front_hash,
+    ic_back_hash: row.ic_back_hash ?? null,
+    selfie_hash: row.selfie_hash,
+    checks: row.checks || {},
+    status: row.status,
+    reject_reason: row.reject_reason ?? null,
+    reviewed_at: row.reviewed_at ?? null,
+    submitted_at: row.submitted_at,
+    account: account ? { full_name: account.full_name, email: account.email } : null,
+  };
+}
+
+/** summary() for many rows, with each owner's account looked up in one read. */
+async function summaries(rows) {
+  const ids = [...new Set(rows.map((r) => r.user_id))];
+  const accounts = new Map((await db.getManyById("users", ids)).filter(Boolean).map((u) => [u.id, u]));
+  return rows.map((r) => summary(r, accounts.get(r.user_id)));
+}
 
 const formatIc = (d) => `${d.slice(0, 6)}-${d.slice(6, 8)}-${d.slice(8)}`;
 
@@ -96,11 +131,12 @@ async function submitEkyc(req, res) {
   const f = req.files || {};
   const files = { icFront: f.icFront?.[0], icBack: f.icBack?.[0], selfie: f.selfie?.[0] };
 
-  const done = await db.one("SELECT status FROM ekyc_submissions WHERE user_id = $1 AND status IN ('pending','verified')", [req.user.userId]);
+  const userId = req.user.userId;
+  const done = (await db.findWhere("ekyc_submissions", { user_id: userId })).find((s) => ["pending", "verified"].includes(s.status));
   if (done)
     return res.status(409).json({ error: done.status === "verified" ? "Your eKYC is already verified" : "Your eKYC is already waiting for review" });
 
-  const account = await db.one("SELECT full_name FROM users WHERE id = $1", [req.user.userId]);
+  const account = await db.getById("users", userId);
   const { errors, checks, parsed, hashes } = runChecks({ fullName, icNumber, accountName: account?.full_name, files });
   if (errors.length) return res.status(400).json({ error: errors[0], errors, checks });
 
@@ -121,72 +157,90 @@ async function submitEkyc(req, res) {
   checks.faceMatch = { similarity: ai.checks.face.similarity, threshold: ai.checks.face.threshold };
   if (flagged) checks.reviewFlags = ai.reasons;
 
+  const id = db.newId();
+  const icHash = hashIc(parsed.digits);
+  const base = `ekyc/${userId}/${id}`;
+  const uploaded = [];
   try {
-    // Only rejected rows can be left here (pending/verified were refused above).
-    await db.query("DELETE FROM ekyc_submissions WHERE user_id = $1 AND status = 'rejected'", [req.user.userId]);
-    const row = await db.one(
-      `INSERT INTO ekyc_submissions
-         (user_id, full_name, ic_number_masked, ic_hash, date_of_birth, gender,
-          ic_front, ic_front_mime, ic_front_hash, ic_back, ic_back_mime, ic_back_hash,
-          selfie, selfie_mime, selfie_hash, checks, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'pending')
-       RETURNING id, status`,
-      [
-        req.user.userId,
-        fullName.trim(),
-        maskIc(parsed.digits),
-        hashIc(parsed.digits),
-        parsed.dob,
-        parsed.gender,
-        files.icFront.buffer,
-        files.icFront.mimetype,
-        hashes.icFront,
-        files.icBack?.buffer ?? null,
-        files.icBack?.mimetype ?? null,
-        hashes.icBack ?? null,
-        files.selfie.buffer,
-        files.selfie.mimetype,
-        hashes.selfie,
+    for (const [kind, file] of [["ic-front", files.icFront], ["ic-back", files.icBack], ["selfie", files.selfie]]) {
+      if (file) uploaded.push(await uploadFile(`${base}/${kind}`, file.buffer, file.mimetype));
+    }
+    await db.createWithUniques(
+      "ekyc_submissions",
+      id,
+      {
+        user_id: userId,
+        full_name: fullName.trim(),
+        ic_number_masked: maskIc(parsed.digits),
+        ic_hash: icHash,
+        date_of_birth: parsed.dob,
+        gender: parsed.gender,
+        ic_front_path: `${base}/ic-front`,
+        ic_front_mime: files.icFront.mimetype,
+        ic_front_hash: hashes.icFront,
+        ic_back_path: files.icBack ? `${base}/ic-back` : null,
+        ic_back_mime: files.icBack?.mimetype ?? null,
+        ic_back_hash: hashes.icBack ?? null,
+        selfie_path: `${base}/selfie`,
+        selfie_mime: files.selfie.mimetype,
+        selfie_hash: hashes.selfie,
         checks,
+        status: "pending",
+        reject_reason: null,
+        reviewed_by: null,
+        reviewed_at: null,
+        submitted_at: db.now(),
+      },
+      [
+        [LIVE_USER, userId],
+        [LIVE_IC, icHash],
       ]
     );
-    res.status(201).json({ submission: row, checks });
+    res.status(201).json({ submission: { id, status: "pending" }, checks });
   } catch (err) {
-    if (err.code === "23505")
-      return res.status(409).json({ error: "This IC number is already linked to another account" });
+    await deleteFiles(uploaded);
+    if (db.isAlreadyExists(err)) {
+      // Which reservation was taken: this account's, or the IC number's by someone else.
+      const ownTaken = (await db.uniqueRef(LIVE_USER, userId).get()).exists;
+      return res.status(409).json({
+        error: ownTaken ? "Your eKYC is already waiting for review" : "This IC number is already linked to another account",
+      });
+    }
     throw err;
   }
 }
 
 /** GET /api/ekyc/me — the policyholder's latest submission (or null). */
 async function getMyEkyc(req, res) {
-  const row = await db.one(`${SUMMARY} WHERE e.user_id = $1 ORDER BY e.submitted_at DESC LIMIT 1`, [req.user.userId]);
-  res.json({ submission: row, verified: row?.status === "verified" });
+  const [latest] = await db.findWhere("ekyc_submissions", { user_id: req.user.userId }, { orderBy: "submitted_at", desc: true });
+  const submission = latest ? (await summaries([latest]))[0] : null;
+  res.json({ submission, verified: submission?.status === "verified" });
 }
 
 // Second-review queue: AI-passed (or legacy pending) submissions no person has reviewed yet.
-const AWAITING_REVIEW = "e.reviewed_by IS NULL AND e.status <> 'rejected'";
+const awaitingReview = (r) => !r.reviewed_by && r.status !== "rejected";
 
 /** GET /api/ekyc?status=verified | ?review=pending — staff review queue. */
 async function listEkyc(req, res) {
   const { status, review } = req.query;
-  const rows = review === "pending"
-    ? await db.query(`${SUMMARY} WHERE ${AWAITING_REVIEW} ORDER BY e.submitted_at`)
-    : status
-    ? await db.query(`${SUMMARY} WHERE e.status = $1 ORDER BY e.submitted_at`, [status])
-    : await db.query(`${SUMMARY} ORDER BY e.submitted_at DESC`);
-  res.json({ submissions: rows });
+  let rows;
+  if (review === "pending")
+    rows = (await db.findWhere("ekyc_submissions", {}, { orderBy: "submitted_at" })).filter(awaitingReview);
+  else if (status) rows = await db.findWhere("ekyc_submissions", { status }, { orderBy: "submitted_at" });
+  else rows = await db.findWhere("ekyc_submissions", {}, { orderBy: "submitted_at", desc: true });
+  res.json({ submissions: await summaries(rows) });
 }
 
-const FILE_COLUMNS = { "ic-front": "ic_front", "ic-back": "ic_back", selfie: "selfie" };
+const FILE_KINDS = { "ic-front": "ic_front", "ic-back": "ic_back", selfie: "selfie" };
 
-/** GET /api/ekyc/:id/file/:kind — admin views one image (ic-front | ic-back | selfie). */
+/** GET /api/ekyc/:id/file/:kind — staff view one image (ic-front | ic-back | selfie). */
 async function getEkycFile(req, res) {
-  const col = FILE_COLUMNS[req.params.kind];
-  if (!col) return res.status(400).json({ error: "kind must be ic-front, ic-back or selfie" });
-  const row = await db.one(`SELECT ${col} AS data, ${col}_mime AS mime FROM ekyc_submissions WHERE id = $1`, [req.params.id]);
-  if (!row?.data) return res.status(404).json({ error: "File not found" });
-  res.set("Content-Type", row.mime).set("Cache-Control", "no-store").send(row.data);
+  const field = FILE_KINDS[req.params.kind];
+  if (!field) return res.status(400).json({ error: "kind must be ic-front, ic-back or selfie" });
+  const row = await db.getById("ekyc_submissions", req.params.id);
+  const data = row && (await downloadFile(row[`${field}_path`]));
+  if (!data) return res.status(404).json({ error: "File not found" });
+  res.set("Content-Type", row[`${field}_mime`]).set("Cache-Control", "no-store").send(data);
 }
 
 /** PATCH /api/ekyc/:id/review — verifier/admin approves or declines on second review. Body: { decision, reason? } */
@@ -197,15 +251,29 @@ async function reviewEkyc(req, res) {
   if (decision === "rejected" && !String(reason || "").trim())
     return res.status(400).json({ error: "A reason is required when rejecting" });
 
-  const row = await db.one(
-    `UPDATE ekyc_submissions
-       SET status = $2, reject_reason = $3, reviewed_by = $4, reviewed_at = now()
-     WHERE id = $1 AND reviewed_by IS NULL AND status <> 'rejected'
-     RETURNING id, status, reject_reason, reviewed_at`,
-    [req.params.id, decision, decision === "rejected" ? reason.trim() : null, req.user.id]
-  );
-  if (!row) return res.status(404).json({ error: "No submission awaiting review with that id" });
-  res.json({ submission: row });
+  const update = {
+    status: decision,
+    reject_reason: decision === "rejected" ? reason.trim() : null,
+    reviewed_by: req.user.id,
+    reviewed_at: db.now(),
+  };
+  // A transaction, so two reviewers can't both decide the same submission.
+  const current = await db.getById("ekyc_submissions", req.params.id); // also rejects ids Firestore can't use
+  if (!current) return res.status(404).json({ error: "No submission awaiting review with that id" });
+  const ref = db.col("ekyc_submissions").doc(current.id);
+  const done = await db.firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !awaitingReview(snap.data())) return false;
+    tx.update(ref, update);
+    if (decision === "rejected") {
+      // Free the reservations so the policyholder (and this IC) can submit again.
+      tx.delete(db.uniqueRef(LIVE_USER, snap.get("user_id")));
+      tx.delete(db.uniqueRef(LIVE_IC, snap.get("ic_hash")));
+    }
+    return true;
+  });
+  if (!done) return res.status(404).json({ error: "No submission awaiting review with that id" });
+  res.json({ submission: { id: req.params.id, status: update.status, reject_reason: update.reject_reason, reviewed_at: update.reviewed_at.toDate() } });
 }
 
 /**
@@ -214,8 +282,8 @@ async function reviewEkyc(req, res) {
  *   router.post("/", policyholderAuth, requireEkyc, createPolicy);
  */
 async function requireEkyc(req, res, next) {
-  const row = await db.one("SELECT 1 FROM ekyc_submissions WHERE user_id = $1 AND status = 'verified'", [req.user.userId]);
-  if (!row) return res.status(403).json({ error: "Please complete eKYC identity verification first", code: "EKYC_REQUIRED" });
+  const rows = await db.findWhere("ekyc_submissions", { user_id: req.user.userId });
+  if (!rows.some((r) => r.status === "verified")) return res.status(403).json({ error: "Please complete eKYC identity verification first", code: "EKYC_REQUIRED" });
   next();
 }
 

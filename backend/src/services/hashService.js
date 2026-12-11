@@ -10,7 +10,7 @@ function hashToBytes32(hexHash) {
 }
 
 // JSON with object keys sorted at every level. The claim form details are
-// kept in Postgres JSONB, which does not preserve key order, so the hash
+// kept in Firestore, whose maps do not keep key order, so the hash
 // recorded on-chain at submission and the hash recomputed later for the
 // integrity check must both be taken over this canonical form.
 function canonicalJson(value) {

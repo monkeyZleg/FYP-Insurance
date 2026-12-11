@@ -20,7 +20,7 @@ function rbac(...allowedRoles) {
       return res.status(401).json({ error: "Invalid or expired token" });
     }
 
-    const data = await db.one("SELECT id, role, full_name, wallet_address, is_active FROM users WHERE id = $1", [decoded.userId]);
+    const data = await db.getById("users", decoded.userId);
 
     if (!data || data.is_active === false)
       return res.status(401).json({ error: "User not found" });

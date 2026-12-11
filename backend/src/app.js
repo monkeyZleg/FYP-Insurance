@@ -33,7 +33,6 @@ app.get("/api/health", (req, res) => {
 
 // Express 5 sends errors thrown in async handlers here instead of leaving the request hanging.
 app.use((err, req, res, next) => {
-  if (err.code === "22P02") return res.status(400).json({ error: "Invalid id" }); // malformed UUID in the URL
   console.error(err);
   res.status(500).json({ error: err.message || "Server error" });
 });

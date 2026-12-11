@@ -1,4 +1,5 @@
 const db = require("./db");
+const { downloadFile } = require("./storageService");
 const { getClaimsOnChain, getSubmitTxHashes } = require("./blockchainService");
 const { hashDetails, generateDocumentHash } = require("./hashService");
 
@@ -14,7 +15,7 @@ const { hashDetails, generateDocumentHash } = require("./hashService");
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
 async function loadVerifiers() {
-  const data = await db.query("SELECT id, full_name, wallet_address FROM users WHERE role = 'verifier'");
+  const data = await db.findWhere("users", { role: "verifier" });
   return new Map(data.map((u) => [String(u.wallet_address).toLowerCase(), u]));
 }
 
@@ -68,11 +69,14 @@ async function buildClaimViews(rows) {
 /**
  * Tamper check: recompute the hash of the stored form details and of the
  * stored files and compare them with what the contract recorded at submission.
- * The files are re-hashed from their bytes, so editing a stored file is caught.
+ * The files are re-hashed from their bytes in Cloud Storage, so editing or
+ * replacing a stored file is caught.
  */
 async function checkIntegrity(view) {
-  const docs = await db.query("SELECT file_data FROM documents WHERE claim_id = $1", [view.id]);
-  const stored = new Set(docs.map((d) => generateDocumentHash(d.file_data).toLowerCase()));
+  const docs = await db.findWhere("documents", { claim_id: view.id });
+  // Re-hash the bytes actually in Cloud Storage, not the hash saved next to them.
+  const files = await Promise.all(docs.map((d) => downloadFile(d.storage_path)));
+  const stored = new Set(files.filter(Boolean).map((buf) => generateDocumentHash(buf).toLowerCase()));
   const recorded = new Set(view.doc_hashes.map((h) => h.toLowerCase()));
 
   const offChainDetailsHash = hashDetails(view.details);

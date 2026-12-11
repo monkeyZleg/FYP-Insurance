@@ -38,7 +38,7 @@ async function login(req, res) {
   if (!ROLES.includes(role))
     return res.status(400).json({ error: "Invalid role" });
 
-  const user = await db.one("SELECT * FROM users WHERE email = $1", [String(email).toLowerCase()]);
+  const user = await db.findOne("users", { email: String(email).toLowerCase() });
   if (!user || !(await checkPassword(password, user.password_hash)))
     return res.status(401).json({ error: "Invalid email or password" });
 
@@ -78,39 +78,72 @@ async function register(req, res) {
       .status(400)
       .json({ error: "This endpoint creates staff only (verifier, admin, auditor) — policyholders register themselves" });
 
+  const id = db.newId();
+  const email_ = String(email).toLowerCase();
+  const wallet = walletAddress.toLowerCase();
+  const user = {
+    wallet_address: wallet,
+    password_hash: await hashPassword(password),
+    holder_id: null,
+    full_name: fullName ?? null,
+    email: email_,
+    role,
+    is_active: true,
+    created_at: db.now(),
+  };
   try {
-    const data = await db.one(
-      `INSERT INTO users (wallet_address, password_hash, full_name, email, role) VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, wallet_address, full_name, email, role, is_active, created_at`,
-      [walletAddress.toLowerCase(), await hashPassword(password), fullName, String(email).toLowerCase(), role]
-    );
-    res.status(201).json({ user: data });
+    await db.createWithUniques("users", id, user, [
+      ["email", email_],
+      ["wallet", wallet],
+    ]);
+    res.status(201).json({ user: publicUser({ id, ...user, created_at: user.created_at.toDate() }) });
   } catch (err) {
-    if (err.code === "23505") return res.status(400).json({ error: "An account with this email or wallet already exists" });
+    if (db.isAlreadyExists(err)) return res.status(400).json({ error: "An account with this email or wallet already exists" });
     res.status(400).json({ error: err.message || "Failed to register user" });
   }
 }
 
 /* ---- Policyholder self-registration ---- */
 
-const PROFILE_COLUMNS = "id, holder_id, full_name, email, role, is_active, created_at";
+/** An account without its password hash. */
+function publicUser(u) {
+  const { password_hash, ...rest } = u;
+  return {
+    id: rest.id,
+    wallet_address: rest.wallet_address ?? null,
+    holder_id: rest.holder_id ?? null,
+    full_name: rest.full_name ?? null,
+    email: rest.email ?? null,
+    role: rest.role,
+    is_active: rest.is_active !== false,
+    created_at: rest.created_at ?? null,
+  };
+}
 
 async function registerPolicyholder(req, res) {
   const { email, password, fullName } = req.body;
   if (!email || !password || !fullName)
     return res.status(400).json({ error: "email, password and fullName are required" });
 
-  // The account id is made here so the holderId can be derived from it in the same insert.
+  // The account id is made here so the holderId can be derived from it.
   const id = crypto.randomUUID();
+  const email_ = String(email).toLowerCase();
+  const user = {
+    wallet_address: null,
+    password_hash: await hashPassword(password),
+    holder_id: deriveHolderId(id),
+    full_name: fullName,
+    email: email_,
+    role: "policyholder",
+    is_active: true,
+    created_at: db.now(),
+  };
   try {
-    const profile = await db.one(
-      `INSERT INTO users (id, holder_id, password_hash, full_name, email, role)
-       VALUES ($1, $2, $3, $4, $5, 'policyholder') RETURNING ${PROFILE_COLUMNS}`,
-      [id, deriveHolderId(id), await hashPassword(password), fullName, String(email).toLowerCase()]
-    );
+    await db.createWithUniques("users", id, user, [["email", email_]]);
+    const { wallet_address, ...profile } = publicUser({ id, ...user, created_at: user.created_at.toDate() });
     res.status(201).json({ user: profile });
   } catch (err) {
-    if (err.code === "23505") return res.status(400).json({ error: "An account with this email already exists" });
+    if (db.isAlreadyExists(err)) return res.status(400).json({ error: "An account with this email already exists" });
     res.status(400).json({ error: err.message || "Failed to create account" });
   }
 }
@@ -119,10 +152,8 @@ async function registerPolicyholder(req, res) {
 
 async function getUsers(req, res) {
   try {
-    const users = await db.query(
-      "SELECT id, wallet_address, holder_id, full_name, email, role, is_active, created_at FROM users ORDER BY created_at DESC"
-    );
-    res.json({ users });
+    const users = await db.findWhere("users", {}, { orderBy: "created_at", desc: true });
+    res.json({ users: users.map(publicUser) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -138,7 +169,7 @@ async function updateUser(req, res) {
     if (!validRoles.includes(role))
       return res.status(400).json({ error: "Invalid role" });
 
-    const existing = await db.one("SELECT role FROM users WHERE id = $1", [id]);
+    const existing = await db.getById("users", id);
     const crossesBoundary =
       existing && ((existing.role === "policyholder") !== (role === "policyholder"));
     if (crossesBoundary)
@@ -151,13 +182,10 @@ async function updateUser(req, res) {
   if (isActive !== undefined) updates.is_active = isActive;
 
   try {
-    const data = await db.one(
-      `UPDATE users SET role = COALESCE($2, role), is_active = COALESCE($3, is_active) WHERE id = $1
-       RETURNING id, wallet_address, holder_id, full_name, email, role, is_active, created_at`,
-      [id, updates.role ?? null, updates.is_active ?? null]
-    );
-    if (!data) return res.status(404).json({ error: "User not found" });
-    res.json({ user: data });
+    const current = await db.getById("users", id);
+    if (!current) return res.status(404).json({ error: "User not found" });
+    if (Object.keys(updates).length) await db.col("users").doc(id).update(updates);
+    res.json({ user: publicUser({ ...current, ...updates }) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

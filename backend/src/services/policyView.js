@@ -37,7 +37,7 @@ function merge(row, chain, createTx, previousIds) {
 
 /**
  * Rows that still match the chain. A local Hardhat node forgets everything on
- * restart while the database keeps the rows, so an old row's on-chain id may be
+ * restart while Firestore keeps the rows, so an old row's on-chain id may be
  * gone (PolicyNotFound), belong to someone else, or be reused by a newer row.
  * Keeps the newest row per on-chain id whose holder matches; drops the rest.
  */
@@ -74,9 +74,9 @@ async function buildPolicyViews(rows) {
   const previousOnChain = [...new Set(chains.map((c) => c.previousOnChainPolicyId).filter(Boolean))];
   const previousIds = new Map();
   if (previousOnChain.length > 0) {
-    const data = await db.query("SELECT id, on_chain_policy_id FROM policies WHERE on_chain_policy_id = ANY($1::bigint[]) ORDER BY created_at", [
-      previousOnChain.map(String),
-    ]);
+    const data = await db.findIn("policies", "on_chain_policy_id", previousOnChain.map(Number));
+    // Oldest first, so a row from before a chain reset is overwritten by the current one.
+    data.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     for (const p of data) previousIds.set(String(p.on_chain_policy_id), p.id);
   }
 

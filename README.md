@@ -28,8 +28,8 @@ Two contracts: `PolicyRegistry.sol` ("is this policy valid?") and `ClaimRegistry
 | Blockchain | Solidity + Hardhat + OpenZeppelin AccessControl + Ethers.js v6 |
 | Wallet | MetaMask (staff, for signing on-chain actions only) |
 | Auth | Email/password with scrypt + JWT for every role; the login page asks which role you're signing in as |
-| Database | Aiven for PostgreSQL 18: accounts, uploaded files, claim form text only |
-| File Storage | Stored in the `documents` table (`file_data`), next to each file's SHA-256 hash |
+| Database | Firebase Cloud Firestore (Admin SDK, backend only): accounts, policy links, claim form text, eKYC details |
+| File Storage | Firebase Cloud Storage: claim documents and eKYC images; Firestore keeps each file's path and SHA-256 hash |
 
 ## Project Structure
 
@@ -62,16 +62,18 @@ cd frontend && npm install
 ### 2. Configure Environment
 
 Copy `.env.example` files and fill in your values:
-- `backend/.env` — `DATABASE_URL` (Aiven Service URI) and `DATABASE_CA_CERT` (path to the service's `ca.pem`), `HOLDER_ID_SALT` (pseudonymous holder ID salt — generate once, never change after policyholders register), `RELAYER_PRIVATE_KEY` (backend-held wallet that signs every policyholder action), `POLICY_REGISTRY_ADDRESS` / `CLAIM_REGISTRY_ADDRESS` / `CLAIM_POOL_ADDRESS` (from step 4), JWT secret
+- `backend/.env` — `FIREBASE_SERVICE_ACCOUNT` (path to the service account key JSON), `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `HOLDER_ID_SALT` (pseudonymous holder ID salt — generate once, never change after policyholders register), `RELAYER_PRIVATE_KEY` (backend-held wallet that signs every policyholder action), `POLICY_REGISTRY_ADDRESS` / `CLAIM_REGISTRY_ADDRESS` / `CLAIM_POOL_ADDRESS` (from step 4), JWT secret
 - `frontend/.env.local` — `NEXT_PUBLIC_CLAIM_REGISTRY_ADDRESS` / `NEXT_PUBLIC_CLAIM_POOL_ADDRESS` (staff MetaMask calls)
 
 ### 3. Set Up Database
 
-The database is the Aiven for PostgreSQL service `fyp-insurance-pg` (Developer plan, Singapore). Run `database/schema.sql` against it (Aiven console > Query editor, or `psql "$DATABASE_URL" -f database/schema.sql`), then `database/seed.sql` for the demo accounts (all use password `Demo@12345`: `admin@beicvs.demo`, `verifier@beicvs.demo`, `auditor@beicvs.demo`, `demo@beicvs.demo`). A database set up before staff had passwords needs `database/migrate-staff-password.sql` once.
+The database is the Firebase project `fyp-insurance-62fb6`: Cloud Firestore for records and Cloud Storage for files. Only the backend talks to Firebase, through the Admin SDK with a service account key (Firebase console > Project settings > Service accounts > Generate new private key; save it as `backend/firebase-service-account.json`, which is gitignored). Firestore and Cloud Storage must both be enabled in the Firebase console. The rules in `firebase/` deny every browser request.
+
+Firestore needs no schema. For the demo accounts on an empty project run `npm run seed:firebase` in `backend` (all use password `Demo@12345`: `admin@beicvs.demo`, `verifier@beicvs.demo`, `auditor@beicvs.demo`, `demo@beicvs.demo`). To copy an existing Aiven PostgreSQL database instead, put its `DATABASE_URL` / `DATABASE_CA_CERT` in `backend/.env` and run `npm run migrate:firebase -- --dry-run`, then `npm run migrate:firebase`.
 
 **The blockchain is the record of every claim and policy transaction.** Claim and policy status, assigned verifier, decision, approved payout, service charge, net payout, flags, payments and the audit trail are read from the contracts, never copied into the database. The database keeps only what a public, permanent chain shouldn't hold: login accounts, the claim form the policyholder filled in, uploaded files and the verifier's written remark (the chain stores the hashes, and the server re-hashes the stored data on every claim view to detect tampering).
 
-The older `migrate-*.sql` files were for the previous Supabase database and are not needed on Aiven.
+`database/*.sql` describe the old PostgreSQL schema; they are kept only for reference and for the one-time migration.
 
 ### 3b. Start the eKYC face-match service
 
