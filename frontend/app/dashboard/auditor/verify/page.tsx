@@ -11,14 +11,15 @@ import {
   ShieldErrorFilled,
 } from "@fluentui/react-icons";
 import PageHeader from "@/components/ui/PageHeader";
-import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
+import { useErrorToast } from "@/lib/notify";
 
 export default function HashIntegrityCheckerPage() {
   const { token } = useRole();
   const [claimId, setClaimId] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error, "Verification failed");
   const [result, setResult] = useState<{
     offChainHash: string;
     onChainHash: string;
@@ -82,11 +83,6 @@ export default function HashIntegrityCheckerPage() {
             {loading ? "Checking…" : "Verify"}
           </button>
         </div>
-        {error && (
-          <InfoBar severity="error" className="mt-4">
-            {error}
-          </InfoBar>
-        )}
       </form>
 
       {result && (

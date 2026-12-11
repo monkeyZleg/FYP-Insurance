@@ -8,7 +8,6 @@ import { useClaimRegistry } from "@/hooks/useContract";
 import { getInsuranceConfig } from "@/constants/insurance";
 import CategoryGlyph from "@/components/ui/CategoryGlyph";
 import PageHeader from "@/components/ui/PageHeader";
-import InfoBar from "@/components/ui/InfoBar";
 import Persona from "@/components/ui/Persona";
 import StatusPill from "@/components/shared/StatusPill";
 import {
@@ -22,6 +21,7 @@ import {
 import HashDisplay from "@/components/blockchain/HashDisplay";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import type { Claim, Document as ClaimDocument } from "@/types";
+import { useErrorToast } from "@/lib/notify";
 
 export default function VerifierReviewPage() {
   const params = useParams();
@@ -39,6 +39,7 @@ export default function VerifierReviewPage() {
   const [pendingDecision, setPendingDecision] = useState<"Approved" | "Rejected" | null>(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error);
 
   useEffect(() => {
     if (!token || !claimId) return;
@@ -289,11 +290,6 @@ export default function VerifierReviewPage() {
                   {remarkOk ? "Ready" : `${remarkLen}/20 min`}
                 </span>
               </div>
-              {error && (
-                <InfoBar severity="error" className="mt-4">
-                  {error}
-                </InfoBar>
-              )}
               <div className="mt-5 grid grid-cols-2 gap-2">
                 <button onClick={() => setPendingDecision("Approved")} disabled={!remarkOk || !payoutOk} className="btn btn-success btn-lg">
                   <CheckmarkRegular /> Approve

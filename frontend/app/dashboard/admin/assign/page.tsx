@@ -9,10 +9,10 @@ import PageHeader from "@/components/ui/PageHeader";
 import SelectorBar from "@/components/ui/SelectorBar";
 import Select from "@/components/ui/Select";
 import Dialog from "@/components/ui/Dialog";
-import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
 import EmptyState from "@/components/ui/EmptyState";
 import type { Claim, User } from "@/types";
+import { useErrorToast } from "@/lib/notify";
 
 export default function AssignClaimsPage() {
   const { token } = useRole();
@@ -29,6 +29,7 @@ export default function AssignClaimsPage() {
   const [bulkVerifier, setBulkVerifier] = useState("");
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error);
   const [settling, setSettling] = useState<string | null>(null);
 
   useEffect(() => {
@@ -163,11 +164,6 @@ export default function AssignClaimsPage() {
         />
       </div>
 
-      {error && (
-        <InfoBar severity="error" className="mb-4" onDismiss={() => setError("")}>
-          {error}
-        </InfoBar>
-      )}
 
       {view === "assign" && (
         <div className="card enter enter-2 overflow-hidden">
@@ -377,11 +373,6 @@ export default function AssignClaimsPage() {
             ))}
           </Select>
           <p className="field-hint">You&apos;ll confirm the assignment in MetaMask.</p>
-          {error && (
-            <InfoBar severity="error" className="mt-4">
-              {error}
-            </InfoBar>
-          )}
         </Dialog>
       )}
     </div>

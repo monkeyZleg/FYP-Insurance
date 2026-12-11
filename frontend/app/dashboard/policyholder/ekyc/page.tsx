@@ -20,6 +20,7 @@ import InfoBar from "@/components/ui/InfoBar";
 import Dialog from "@/components/ui/Dialog";
 import Spinner from "@/components/ui/Spinner";
 import ToneBadge from "@/components/ui/ToneBadge";
+import { notify } from "@/lib/notify";
 
 type EkycStatus = "pending" | "verified" | "rejected";
 
@@ -98,6 +99,17 @@ function EkycFlow() {
   const [files, setFiles] = useState<Partial<Record<CardKey, File>>>({});
   const [previews, setPreviews] = useState<Partial<Record<CardKey, string>>>({});
   const [errors, setErrors] = useState<string[]>([]);
+  useEffect(() => {
+    if (errors.length === 0) return;
+    notify.error(
+      "Please fix the following",
+      <ul className="list-disc pl-5">
+        {errors.map((m) => (
+          <li key={m}>{m}</li>
+        ))}
+      </ul>
+    );
+  }, [errors]);
   const [phase, setPhase] = useState<Phase>("form");
 
   useEffect(() => {
@@ -176,15 +188,6 @@ function EkycFlow() {
 
       {showForm && (
         <form onSubmit={toScan} noValidate className="card enter enter-2 space-y-5 p-5">
-          {errors.length > 0 && (
-            <InfoBar severity="error" title="Please fix the following">
-              <ul className="list-disc pl-5">
-                {errors.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            </InfoBar>
-          )}
 
           <div>
             <label htmlFor="fullName" className="field-label">

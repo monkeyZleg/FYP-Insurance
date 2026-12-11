@@ -4,10 +4,10 @@ import { BuildingBankRegular, WalletRegular } from "@fluentui/react-icons";
 import { apiFetchAuth } from "@/lib/api";
 import { useRole } from "@/hooks/useRole";
 import PageHeader from "@/components/ui/PageHeader";
-import InfoBar from "@/components/ui/InfoBar";
 import EmptyState from "@/components/ui/EmptyState";
 import Spinner from "@/components/ui/Spinner";
 import CopyButton from "@/components/ui/CopyButton";
+import { notify } from "@/lib/notify";
 
 interface PayoutTx {
   type: "ClaimPaid" | "Withdrawn";
@@ -25,26 +25,24 @@ export default function MyPayoutsPage() {
   const { token } = useRole();
   const [data, setData] = useState<{ payoutAddress: string; balanceRM: number; history: PayoutTx[] } | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
-  const [message, setMessage] = useState<{ severity: "success" | "error"; text: string } | null>(null);
 
   const load = useCallback(() => {
     if (!token) return;
     apiFetchAuth("/api/pool/my", {}, token)
       .then(setData)
-      .catch((err) => setMessage({ severity: "error", text: err.message }));
+      .catch((err) => notify.error("Couldn't load your payouts", err.message));
   }, [token]);
 
   useEffect(load, [load]);
 
   async function withdrawAll() {
     setWithdrawing(true);
-    setMessage(null);
     try {
       const r = await apiFetchAuth("/api/pool/withdraw", { method: "POST", body: "{}" }, token);
-      setMessage({ severity: "success", text: `${rm(r.amountRM)} sent to your bank (simulated). Tx ${r.txHash.slice(0, 10)}…` });
+      notify.success("Withdrawal sent", `${rm(r.amountRM)} sent to your bank (simulated). Tx ${r.txHash.slice(0, 10)}…`);
       load();
     } catch (err) {
-      setMessage({ severity: "error", text: err instanceof Error ? err.message : "Withdrawal failed" });
+      notify.error("Withdrawal failed", err instanceof Error ? err.message : undefined);
     } finally {
       setWithdrawing(false);
     }
@@ -53,12 +51,6 @@ export default function MyPayoutsPage() {
   return (
     <div>
       <PageHeader title="My payouts" description="Settled claims are paid in MYRT, a simulated MYR stablecoin (1 MYRT = RM 1). You don't need a crypto wallet." />
-
-      {message && (
-        <InfoBar severity={message.severity} className="mb-4" onDismiss={() => setMessage(null)}>
-          {message.text}
-        </InfoBar>
-      )}
 
       <div className="card enter enter-1 mb-5 flex flex-wrap items-center gap-4 p-5">
         <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--accent-subtle)]">

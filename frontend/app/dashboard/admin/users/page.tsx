@@ -8,12 +8,12 @@ import PageHeader from "@/components/ui/PageHeader";
 import SelectorBar from "@/components/ui/SelectorBar";
 import Select from "@/components/ui/Select";
 import Dialog from "@/components/ui/Dialog";
-import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
 import Persona from "@/components/ui/Persona";
 import EmptyState from "@/components/ui/EmptyState";
 import ToneBadge from "@/components/ui/ToneBadge";
 import { ROLE_LABELS } from "@/components/shared/RoleBadge";
+import { useErrorToast } from "@/lib/notify";
 
 const ROLES: UserRole[] = ["policyholder", "verifier", "admin", "auditor"];
 const STAFF_ROLES: UserRole[] = ["verifier", "admin", "auditor"];
@@ -25,6 +25,7 @@ export default function UserManagementPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({ fullName: "", email: "", password: "", role: "verifier" as UserRole, walletAddress: "" });
   const [error, setError] = useState("");
+  useErrorToast(error, "Couldn't add user");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -259,7 +260,6 @@ export default function UserManagementPage() {
               />
               <p className="field-hint">The MetaMask account that signs this person&apos;s on-chain actions. It must also hold their role in the contract.</p>
             </div>
-            {error && <InfoBar severity="error">{error}</InfoBar>}
           </div>
         </Dialog>
       )}

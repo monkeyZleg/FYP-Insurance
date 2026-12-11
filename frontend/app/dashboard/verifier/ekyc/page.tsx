@@ -5,9 +5,9 @@ import { apiFetch } from "@/lib/api";
 import { useRole } from "@/hooks/useRole";
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import InfoBar from "@/components/ui/InfoBar";
 import Dialog from "@/components/ui/Dialog";
 import Spinner from "@/components/ui/Spinner";
+import { useErrorToast } from "@/lib/notify";
 
 const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
@@ -46,6 +46,7 @@ export default function VerifierEkycPage() {
   const [rows, setRows] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  useErrorToast(error);
   const [viewing, setViewing] = useState<Submission | null>(null);
   const [declining, setDeclining] = useState<Submission | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,11 +93,6 @@ export default function VerifierEkycPage() {
         actions={<span className="badge badge-accent">{rows.length} pending 2nd review</span>}
       />
 
-      {error && (
-        <InfoBar severity="error" className="mb-4">
-          {error}
-        </InfoBar>
-      )}
 
       {loading && !!token ? (
         <div className="space-y-3" aria-busy>

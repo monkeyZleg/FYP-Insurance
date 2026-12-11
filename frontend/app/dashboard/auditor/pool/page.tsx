@@ -15,6 +15,7 @@ import InfoBar from "@/components/ui/InfoBar";
 import StatCard from "@/components/ui/StatCard";
 import EmptyState from "@/components/ui/EmptyState";
 import type { Claim } from "@/types";
+import { useErrorToast } from "@/lib/notify";
 
 interface PoolSummary {
   poolAddress: string;
@@ -60,6 +61,7 @@ export default function PoolAuditPage() {
   const [txs, setTxs] = useState<PoolTx[]>([]);
   const [pendingPayout, setPendingPayout] = useState(0);
   const [error, setError] = useState("");
+  useErrorToast(error, "Couldn't load the claim pool");
 
   useEffect(() => {
     if (!token) return;
@@ -108,11 +110,6 @@ export default function PoolAuditPage() {
         }
       />
 
-      {error && (
-        <InfoBar severity="error" className="mb-4" onDismiss={() => setError("")}>
-          {error}
-        </InfoBar>
-      )}
 
       {summary && (
         <>

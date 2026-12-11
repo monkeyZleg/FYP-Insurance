@@ -18,6 +18,7 @@ import CategoryGlyph from "@/components/ui/CategoryGlyph";
 import InfoBar from "@/components/ui/InfoBar";
 import Select from "@/components/ui/Select";
 import Spinner from "@/components/ui/Spinner";
+import { notify } from "@/lib/notify";
 import {
   ArrowLeftRegular,
   ArrowRightRegular,
@@ -48,8 +49,6 @@ export default function ClaimForm({ onSubmitted }: { onSubmitted?: () => void })
   const [selectedPolicyId, setSelectedPolicyId] = useState("");
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [combinedHash, setCombinedHash] = useState("");
-  const [status, setStatus] = useState("");
-  const [rejectReason, setRejectReason] = useState<{ reasonCode: string; message: string } | null>(null);
   const [txHash, setTxHash] = useState("");
   const [loading, setLoading] = useState(false);
   const [checklistReady, setChecklistReady] = useState(false);
@@ -94,8 +93,6 @@ export default function ClaimForm({ onSubmitted }: { onSubmitted?: () => void })
   async function handleSubmit() {
     if (!config || !token) return;
     setLoading(true);
-    setStatus("Submitting claim...");
-    setRejectReason(null);
 
     try {
       const details: Record<string, string> = { ...values };
@@ -120,15 +117,14 @@ export default function ClaimForm({ onSubmitted }: { onSubmitted?: () => void })
 
       const claim = created.claim;
       setTxHash(created.txHash || "");
-      setStatus("Claim submitted successfully!");
+      notify.success("Claim submitted", "Taking you to your claim…");
       setTimeout(() => {
         if (onSubmitted) onSubmitted();
         else router.push(`/dashboard/policyholder/claims/${claim.id}`);
       }, 1200);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Submission failed";
-      setRejectReason({ reasonCode: message, message });
-      setStatus(`Error: ${message}`);
+      notify.error("Not eligible.", `This claim was not eligible: ${message}`);
     } finally {
       setLoading(false);
     }
@@ -348,16 +344,6 @@ export default function ClaimForm({ onSubmitted }: { onSubmitted?: () => void })
                 <BlockchainNote text="Your claim will be recorded off-chain and, for policy-linked claim types, verified for eligibility and recorded on the blockchain by the platform's relayer wallet on your behalf." />
               </div>
 
-              {status && !status.startsWith("Error") && (
-                <InfoBar severity="success" className="mt-4" title="Submitted.">
-                  {status}
-                </InfoBar>
-              )}
-              {rejectReason && (
-                <InfoBar severity="error" className="mt-4" title="Not eligible.">
-                  This claim was not eligible: {rejectReason.message}
-                </InfoBar>
-              )}
               {txHash && (
                 <div className="mt-3">
                   <HashDisplay hash={txHash} label="Transaction" etherscanTx full />

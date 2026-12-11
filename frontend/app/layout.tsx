@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Open_Sans, Cascadia_Mono } from "next/font/google";
 import RevealHighlight from "@/components/ui/RevealHighlight";
+import { Toaster } from "@/components/ui/toast";
 import "./globals.css";
 
 // Segoe UI Variable is the WinUI typeface and is used wherever the OS ships it.
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </div>
         {children}
         <RevealHighlight />
+        <Toaster />
       </body>
     </html>
   );

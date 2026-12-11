@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { sha256File, sha256Files, truncateHash } from "@/lib/hash";
 import { safeTimeline } from "@/lib/motion";
 import { CheckmarkCircleFilled, CloudArrowUpRegular, DeleteRegular, FingerprintRegular } from "@fluentui/react-icons";
-import InfoBar from "@/components/ui/InfoBar";
+import { useErrorToast } from "@/lib/notify";
 
 const ACCEPTED = [".pdf", ".jpg", ".jpeg", ".png", ".docx"];
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -26,6 +26,7 @@ export default function DocumentUploader({
 }) {
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error, "Couldn't add file");
   const [hashing, setHashing] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const prevCount = useRef(files.length);
@@ -132,11 +133,6 @@ export default function DocumentUploader({
         <input type="file" multiple accept={ACCEPTED.join(",")} className="sr-only" onChange={(e) => addFiles(e.target.files)} />
       </label>
 
-      {error && (
-        <InfoBar severity="error" className="mt-3" onDismiss={() => setError("")}>
-          {error}
-        </InfoBar>
-      )}
 
       {(files.length > 0 || hashing) && (
         <ul className="mt-4 divide-y divide-[var(--divider-stroke)] rounded-[var(--radius-overlay)] border border-[var(--card-stroke)] bg-[var(--card-fill)]">

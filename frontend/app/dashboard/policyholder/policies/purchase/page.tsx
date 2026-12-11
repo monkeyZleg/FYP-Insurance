@@ -36,6 +36,7 @@ import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
 import CategoryGlyph from "@/components/ui/CategoryGlyph";
 import Mascot from "@/components/mascot/Mascot";
+import { useErrorToast } from "@/lib/notify";
 
 function PurchaseFlow() {
   const router = useRouter();
@@ -55,6 +56,7 @@ function PurchaseFlow() {
   const [instalmentCount, setInstalmentCount] = useState(3);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error);
   const [resultPolicy, setResultPolicy] = useState<PolicyRow | null>(null);
   const [loaded, setLoaded] = useState(false);
   // null: the status request failed, so we don't know (show Retry, not the gate).
@@ -310,7 +312,6 @@ function PurchaseFlow() {
                   </section>
                 )}
 
-                {error && <InfoBar severity="error">{error}</InfoBar>}
 
                 <div className="flex justify-end">
                   <button onClick={confirmConfigure} className="btn btn-accent btn-lg nudge">
@@ -336,7 +337,6 @@ function PurchaseFlow() {
                     policy will lapse.
                   </InfoBar>
                 )}
-                {error && <InfoBar severity="error">{error}</InfoBar>}
                 <div className="flex justify-between gap-3">
                   <button onClick={() => setStep("configure")} disabled={processing} className="btn btn-lg">
                     <ArrowLeftRegular /> Back
@@ -365,7 +365,6 @@ function PurchaseFlow() {
                     </p>
                   )}
                 </section>
-                {error && <InfoBar severity="error">{error}</InfoBar>}
                 <button onClick={() => setPadOpen(true)} disabled={processing || padOpen} className="btn btn-success btn-xl btn-block">
                   {processing ? <Spinner /> : <PaymentRegular />}
                   {processing ? "Processing simulated payment…" : "Simulate payment"}

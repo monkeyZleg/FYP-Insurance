@@ -14,9 +14,9 @@ import {
 import { authApi } from "@/api";
 import AuthLayout from "@/components/landing/AuthLayout";
 import Mascot from "@/components/mascot/Mascot";
-import InfoBar from "@/components/ui/InfoBar";
 import Spinner from "@/components/ui/Spinner";
 import type { UserRole } from "@/types";
+import { useErrorToast } from "@/lib/notify";
 
 const ROLES: { role: UserRole; label: string; Icon: typeof PeopleRegular }[] = [
   { role: "policyholder", label: "Policyholder", Icon: PersonRegular },
@@ -74,6 +74,7 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error, "Couldn't sign in.");
   const [loading, setLoading] = useState(false);
 
   const roleLabel = ROLES.find((r) => r.role === role)!.label;
@@ -184,7 +185,6 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
               )}
             </div>
           </div>
-          {error && <InfoBar severity="error" title="Couldn't sign in.">{error}</InfoBar>}
           <button type="submit" disabled={loading} className="btn btn-accent btn-lg btn-block nudge">
             {loading ? (
               <>
@@ -219,6 +219,7 @@ function RegisterForm({ onLogin }: { onLogin: () => void }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error, "Couldn't create account.");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -307,7 +308,6 @@ function RegisterForm({ onLogin }: { onLogin: () => void }) {
                   )}
                 </div>
               </div>
-              {error && <InfoBar severity="error" title="Couldn't create account.">{error}</InfoBar>}
               <button type="submit" disabled={loading} className="btn btn-accent btn-lg btn-block">
                 {loading ? (
                   <>

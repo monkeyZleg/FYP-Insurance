@@ -22,6 +22,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import StatusPill from "@/components/shared/StatusPill";
 import TypeFilter from "@/components/insurance/TypeFilter";
 import { Fragment } from "react";
+import { useErrorToast } from "@/lib/notify";
 
 export default function AuditorDashboard() {
   const { token } = useRole();
@@ -31,6 +32,7 @@ export default function AuditorDashboard() {
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
   const [flagging, setFlagging] = useState<string | null>(null);
   const [error, setError] = useState("");
+  useErrorToast(error);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -102,11 +104,6 @@ export default function AuditorDashboard() {
         Auditors cannot approve, reject, assign, or settle claims, but may flag a claim for investigation.
       </InfoBar>
 
-      {error && (
-        <InfoBar severity="error" className="mb-4" onDismiss={() => setError("")}>
-          {error}
-        </InfoBar>
-      )}
 
       <div className="enter enter-2 mb-4">
         <TypeFilter value={typeFilter} onChange={setTypeFilter} counts={counts} />

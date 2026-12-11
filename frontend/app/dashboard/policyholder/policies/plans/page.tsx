@@ -11,6 +11,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import SelectorBar from "@/components/ui/SelectorBar";
 import InfoBar from "@/components/ui/InfoBar";
 import type { PolicyPlan, PolicyPlanType } from "@/types";
+import { useErrorToast } from "@/lib/notify";
 
 export default function PlansPage() {
   const router = useRouter();
@@ -18,6 +19,7 @@ export default function PlansPage() {
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<PolicyPlanType | "All">("All");
   const [error, setError] = useState("");
+  useErrorToast(error);
   const { token } = useRole();
   // Only false (known unverified) shows the notice: no flash while loading or if the check fails.
   const [ekycVerified, setEkycVerified] = useState<boolean | null>(null);
@@ -59,7 +61,6 @@ export default function PlansPage() {
         description="Sample plans for demonstration only — not real insurer products or pricing."
       />
 
-      {error && <InfoBar severity="error" className="mb-4">{error}</InfoBar>}
 
       {ekycVerified === false && ekycPending && (
         <InfoBar className="mb-4" severity="warning" title="Your identity is being reviewed">

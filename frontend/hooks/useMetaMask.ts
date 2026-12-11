@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 import { ethers } from "ethers";
+import { notify } from "@/lib/notify";
 
 declare global {
   interface Window {
@@ -18,7 +19,7 @@ export function useMetaMask() {
 
   const connect = useCallback(async () => {
     if (!window.ethereum) {
-      alert("MetaMask not installed. Please install it to use this app.");
+      notify.error("MetaMask not installed", "Please install it to use this app.");
       return;
     }
     const p = new ethers.BrowserProvider(window.ethereum);
