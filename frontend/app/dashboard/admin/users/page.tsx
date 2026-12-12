@@ -13,7 +13,7 @@ import Persona from "@/components/ui/Persona";
 import EmptyState from "@/components/ui/EmptyState";
 import ToneBadge from "@/components/ui/ToneBadge";
 import { ROLE_LABELS } from "@/components/shared/RoleBadge";
-import { useErrorToast } from "@/lib/notify";
+import { notify, useErrorToast } from "@/lib/notify";
 
 const ROLES: UserRole[] = ["policyholder", "verifier", "admin", "auditor"];
 const STAFF_ROLES: UserRole[] = ["verifier", "admin", "auditor"];
@@ -64,8 +64,12 @@ export default function UserManagementPage() {
   }
 
   async function changeRole(user: User, role: UserRole) {
-    await apiFetch(`/api/auth/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ role }) }, token);
-    loadUsers();
+    try {
+      await apiFetch(`/api/auth/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ role }) }, token);
+      loadUsers();
+    } catch (err) {
+      notify.error("Couldn't change role", err instanceof Error ? err.message : undefined);
+    }
   }
 
   async function toggleActive(user: User) {
