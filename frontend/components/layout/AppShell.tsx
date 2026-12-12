@@ -5,7 +5,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import {
   AddCircleFilled,
   AddCircleRegular,
-  ArrowSwapRegular,
   CartFilled,
   CartRegular,
   ClipboardTaskListLtrFilled,
@@ -401,16 +400,6 @@ function Pane({
               <ThemeCycleButton />
             </div>
           )}
-          <Link
-            href="/login"
-            title="Demo convenience — not part of the real product"
-            className={`my-0.5 flex h-9 items-center gap-4 rounded-[var(--radius-control)] t-body text-fg-2 transition-colors hover:bg-[var(--subtle-fill-secondary)] hover:text-fg ${
-              rail ? "justify-center" : "px-3"
-            }`}
-          >
-            <ArrowSwapRegular fontSize={18} className="shrink-0" />
-            {!rail && "Switch demo account"}
-          </Link>
           <button
             type="button"
             onClick={onSignOut}
