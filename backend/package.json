@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
+    "test": "node --test test/claimView.test.js",
     "migrate:firebase": "node scripts/migrate-aiven-to-firebase.js",
     "seed:firebase": "node scripts/seed-firestore.js"
   },

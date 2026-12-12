@@ -95,6 +95,7 @@ async function createClaim(req, res) {
   const claimId = db.newId();
   const row = {
     on_chain_claim_id: Number(onChain.onChainClaimId),
+    submit_tx_hash: onChain.txHash,
     policy_id: policyId,
     policyholder_id: req.user.userId,
     holder_id: req.user.holderId,

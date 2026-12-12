@@ -19,7 +19,7 @@ async function loadVerifiers() {
   return new Map(data.map((u) => [String(u.wallet_address).toLowerCase(), u]));
 }
 
-function merge(row, chain, submitTx, verifiers) {
+function merge(row, chain, verifiers) {
   const verifier = chain.assignedVerifier !== ZERO_ADDRESS ? verifiers.get(chain.assignedVerifier.toLowerCase()) : null;
   const decided = chain.status === "Approved" || chain.status === "Rejected" || chain.status === "Settled";
   return {
@@ -51,18 +51,24 @@ function merge(row, chain, submitTx, verifiers) {
     approved_payout: chain.approvedPayoutRM || null,
     service_charge: chain.status === "Settled" ? chain.serviceChargeRM : null,
     net_payout: chain.status === "Settled" ? chain.netPayoutRM : null,
-    submit_tx_hash: submitTx ?? null,
+    submit_tx_hash: row.submit_tx_hash,
   };
 }
 
-/** Joins database claim rows with their on-chain records, newest first. */
+/**
+ * Joins database claim rows with their on-chain records, newest first.
+ * A local Hardhat node forgets everything on restart and reuses claim ids, so
+ * a row counts only if its own submission transaction is on this chain.
+ */
 async function buildClaimViews(rows) {
-  const live = rows.filter((r) => r.on_chain_claim_id != null);
+  const recorded = rows.filter((r) => r.on_chain_claim_id != null && r.submit_tx_hash);
+  if (recorded.length === 0) return [];
+  const txHashes = await getSubmitTxHashes(recorded.map((r) => r.on_chain_claim_id));
+  const live = recorded.filter((r) => txHashes.get(String(r.on_chain_claim_id)) === r.submit_tx_hash);
   if (live.length === 0) return [];
-  const ids = live.map((r) => r.on_chain_claim_id);
-  const [chains, txHashes, verifiers] = await Promise.all([getClaimsOnChain(ids), getSubmitTxHashes(ids), loadVerifiers()]);
+  const [chains, verifiers] = await Promise.all([getClaimsOnChain(live.map((r) => r.on_chain_claim_id)), loadVerifiers()]);
   return live
-    .map((row, i) => merge(row, chains[i], txHashes.get(String(row.on_chain_claim_id)), verifiers))
+    .map((row, i) => merge(row, chains[i], verifiers))
     .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
 }
 
