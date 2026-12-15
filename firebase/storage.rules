@@ -1,0 +1,10 @@
+rules_version = '2';
+// IC photos, selfies and claim documents are private. Only the backend
+// (Firebase Admin SDK) reads and writes them; every browser request is denied.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
