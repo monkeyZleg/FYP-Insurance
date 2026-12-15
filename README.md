@@ -1,10 +1,10 @@
-# BEICVS — Blockchain-Enhanced Insurance Claim Verification System
+# ChainIns — Blockchain-Enhanced Insurance Claim Verification System
 
 **Student:** Leong Seng Khuan (TP070856) | **Program:** BSc (Hons) Computer Science | **APU**
 
 ## Overview
 
-BEICVS is a web-based blockchain-enhanced insurance claim verification system that replaces centralized, opaque claim records with a tamper-proof, independently verifiable audit trail on the Ethereum blockchain.
+ChainIns is a web-based blockchain-enhanced insurance claim verification system that replaces centralized, opaque claim records with a tamper-proof, independently verifiable audit trail on the Ethereum blockchain.
 
 It also includes a policyholder Policy Module (buy, renew, pay for a policy — simulated payments) that gates claim eligibility, per `policyholder-policy-module.md` and `smart-contract-spec-hybrid.md`.
 
