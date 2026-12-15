@@ -16,6 +16,7 @@ dist/
 *.log
 .DS_Store
 deployments/
+chain-data/
 .venv/
 
 # Firebase service account keys (backend/.env points at it)

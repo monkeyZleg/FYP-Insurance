@@ -6,6 +6,18 @@ async function main() {
   const signers = await hre.ethers.getSigners();
   const deployer = signers[0];
 
+  // The local chain survives restarts (scripts/persist-chain.js). Deploying again
+  // would give new, empty contracts and hide every existing policy and claim.
+  const saved = path.join(__dirname, "..", "deployments", `${hre.network.name}.json`);
+  if (Number(await hre.network.provider.send("eth_chainId")) === 31337 && fs.existsSync(saved)) {
+    const { ClaimPool } = JSON.parse(fs.readFileSync(saved, "utf8"));
+    if ((await hre.ethers.provider.getCode(ClaimPool)) !== "0x") {
+      console.log("Contracts are already deployed on this chain, nothing to do. Addresses: deployments/" + path.basename(saved));
+      console.log("To start from an empty chain: stop the node, delete chain-data/localhost.jsonl, start it and deploy again.");
+      return;
+    }
+  }
+
   console.log("Deploying with:", deployer.address);
 
   // ---------------------------------------------------------------

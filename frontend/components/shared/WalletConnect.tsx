@@ -1,5 +1,5 @@
 "use client";
-import { WalletRegular, WarningRegular } from "@fluentui/react-icons";
+import { WalletRegular } from "@fluentui/react-icons";
 import { useMetaMask } from "@/hooks/useMetaMask";
 import { useRole } from "@/hooks/useRole";
 
@@ -10,23 +10,25 @@ import { useRole } from "@/hooks/useRole";
  * account is flagged here rather than failing later mid-transaction.
  */
 export default function WalletConnect({ compact = false }: { compact?: boolean }) {
-  const { address, connect } = useMetaMask();
+  const { address, connect, reconnect } = useMetaMask();
   const { wallet: registered } = useRole();
 
   if (address) {
     const mismatch = !!registered && address.toLowerCase() !== registered.toLowerCase();
     if (mismatch) {
       return (
-        <span
-          className="badge badge-caution font-mono"
-          title={`MetaMask is on ${address}, but this account's wallet is ${registered}. Switch accounts in MetaMask to sign actions.`}
+        <button
+          type="button"
+          onClick={reconnect}
+          className="badge badge-caution cursor-pointer font-mono"
+          title={`MetaMask is on ${address}, but this account's wallet is ${registered}. Click to choose that account in MetaMask.`}
         >
-          <WarningRegular aria-hidden />
+          <WalletRegular aria-hidden />
           <span className={compact ? "hidden sm:inline" : ""}>Wrong wallet</span>
           <span className="sr-only">
-            MetaMask is on {address}, but this account&apos;s wallet is {registered}. Switch accounts in MetaMask to sign actions.
+            MetaMask is on {address}, but this account&apos;s wallet is {registered}. Click to choose that account in MetaMask.
           </span>
-        </span>
+        </button>
       );
     }
     return (

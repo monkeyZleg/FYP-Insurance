@@ -91,7 +91,7 @@ npm run node
 npm run deploy:local
 ```
 
-`npm run node` prints 20 test accounts with their private keys. The deploy script uses account #1 as the relayer (put its private key in `backend/.env` as `RELAYER_PRIVATE_KEY`), #2 as admin, #3 as verifier and #4 as auditor (import those into MetaMask, network `http://127.0.0.1:8545`, chain ID `31337`). Restarting the node wipes the chain, so redeploy and clear the old policy/claim rows afterwards.
+`npm run node` prints 20 test accounts with their private keys. The deploy script uses account #1 as the relayer (put its private key in `backend/.env` as `RELAYER_PRIVATE_KEY`), #2 as admin, #3 as verifier and #4 as auditor (import those into MetaMask, network `http://127.0.0.1:8545`, chain ID `31337`). The node saves every transaction to `chain-data/localhost.jsonl` and replays them when it starts (`scripts/persist-chain.js`), so policies and claims survive a restart and you deploy only once. To start from an empty chain (needed after changing a contract), stop the node, delete that file, start it and deploy again.
 
 `scripts/deploy.js` deploys `PolicyRegistry` then `ClaimRegistry`, grants `RELAYER_ROLE` on both to `RELAYER_ADDRESS` (falls back to a dev test account if unset — set it to the address matching your backend's `RELAYER_PRIVATE_KEY`), and grants `ADMIN_ROLE`/`VERIFIER_ROLE`/`AUDITOR_ROLE` to Hardhat test accounts for local demo purposes. It prints ready-to-paste lines for `backend/.env` and `frontend/.env.local` and saves the addresses to `deployments/localhost.json`.
 

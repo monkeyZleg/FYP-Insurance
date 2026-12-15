@@ -7,7 +7,7 @@ declare global {
   interface Window {
     ethereum?: ethers.Eip1193Provider & {
       on: (event: string, cb: (...args: unknown[]) => void) => void;
-      removeAllListeners: (event: string) => void;
+      removeListener: (event: string, cb: (...args: unknown[]) => void) => void;
     };
   }
 }
@@ -17,25 +17,50 @@ export function useMetaMask() {
   const [signer, setSigner] = useState<ethers.JsonRpcSigner | null>(null);
   const [address, setAddress] = useState<string>("");
 
-  const connect = useCallback(async () => {
-    if (!window.ethereum) {
-      notify.error("MetaMask not installed", "Please install it to use this app.");
-      return;
-    }
+  /** Use the accounts MetaMask already shares with this site, preferring the one registered to this login. Never prompts. */
+  const sync = useCallback(async () => {
+    if (!window.ethereum) return;
     const p = new ethers.BrowserProvider(window.ethereum);
-    await p.send("eth_requestAccounts", []);
-    const s = await p.getSigner();
-    setProvider(p);
+    const accounts: string[] = await p.send("eth_accounts", []);
+    const registered = localStorage.getItem("wallet")?.toLowerCase();
+    const account = accounts.find((a) => a.toLowerCase() === registered) ?? accounts[0];
+    const s = account ? await p.getSigner(account) : null;
+    setProvider(s ? p : null);
     setSigner(s);
-    setAddress(await s.getAddress());
+    setAddress(s ? s.address : "");
   }, []);
 
-  useEffect(() => {
-    if (window.ethereum) {
-      window.ethereum.on("accountsChanged", () => connect());
-      return () => window.ethereum?.removeAllListeners("accountsChanged");
-    }
-  }, [connect]);
+  const request = useCallback(
+    async (method: string, params: unknown[]) => {
+      if (!window.ethereum) {
+        notify.error("MetaMask not installed", "Please install it to use this app.");
+        return;
+      }
+      try {
+        await window.ethereum.request({ method, params });
+        await sync();
+      } catch (err) {
+        const { code, message } = err as { code?: number; message?: string };
+        if (code !== 4001) notify.error("Couldn't connect wallet", message); // 4001: closed by the user
+      }
+    },
+    [sync]
+  );
 
-  return { provider, signer, address, connect };
+  const connect = useCallback(() => request("eth_requestAccounts", []), [request]);
+  /** Always opens MetaMask's account picker, even when an account is already connected. */
+  const reconnect = useCallback(() => request("wallet_requestPermissions", [{ eth_accounts: {} }]), [request]);
+
+  // Each component using this hook keeps its own signer, so all of them restore
+  // it on mount and follow account changes; no page refresh is needed.
+  useEffect(() => {
+    const eth = window.ethereum;
+    if (!eth) return;
+    const onChange = () => void sync().catch(() => {});
+    onChange();
+    eth.on("accountsChanged", onChange);
+    return () => eth.removeListener("accountsChanged", onChange);
+  }, [sync]);
+
+  return { provider, signer, address, connect, reconnect };
 }
