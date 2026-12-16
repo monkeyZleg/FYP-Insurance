@@ -194,7 +194,7 @@ export default function ClaimDetailPage() {
               <div className="grid grid-cols-[minmax(110px,40%)_1fr] items-center gap-4 px-5 py-3 t-body">
                 <dt className="text-fg-2">Transaction</dt>
                 <dd className="min-w-0">
-                  <HashDisplay hash={claim.submit_tx_hash} etherscanTx />
+                  <HashDisplay hash={claim.submit_tx_hash} txLink />
                 </dd>
               </div>
               <Row label="Recorded on-chain" value={new Date(claim.submitted_at).toLocaleString()} />

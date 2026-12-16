@@ -22,6 +22,9 @@ import HashDisplay from "@/components/blockchain/HashDisplay";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import type { Claim, Document as ClaimDocument } from "@/types";
 import { useErrorToast } from "@/lib/notify";
+import Spinner from "@/components/ui/Spinner";
+
+const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
 export default function VerifierReviewPage() {
   const params = useParams();
@@ -193,12 +196,15 @@ export default function VerifierReviewPage() {
             ) : (
               <ul className="divide-y divide-[var(--divider-stroke)]">
                 {documents.map((d) => (
-                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                    <span className="flex min-w-0 items-center gap-2 t-body-strong text-fg">
-                      <DocumentRegular fontSize={18} className="shrink-0 text-fg-2" aria-hidden />
-                      <span className="break-all">{d.file_name}</span>
-                    </span>
-                    <HashDisplay hash={d.file_hash} />
+                  <li key={d.id} className="px-5 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="flex min-w-0 items-center gap-2 t-body-strong text-fg">
+                        <DocumentRegular fontSize={18} className="shrink-0 text-fg-2" aria-hidden />
+                        <span className="break-all">{d.file_name}</span>
+                      </span>
+                      <HashDisplay hash={d.file_hash} />
+                    </div>
+                    <DocumentPreview claimId={claimId} doc={d} token={token} />
                   </li>
                 ))}
               </ul>
@@ -326,5 +332,44 @@ function Row({ label, value }: { label: string; value: string }) {
       <dt className="text-fg-2">{label}</dt>
       <dd className="text-fg break-words">{value}</dd>
     </div>
+  );
+}
+
+/** The file endpoint needs the Bearer token, so <img>/<iframe> can't hit it directly: fetch it as a blob. */
+function DocumentPreview({ claimId, doc, token }: { claimId: string; doc: ClaimDocument; token: string | null }) {
+  const [file, setFile] = useState<{ url: string; type: string }>();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let objectUrl: string | undefined;
+    fetch(`${API_URL}/api/documents/${claimId}/${doc.id}/file`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then((r) => (r.ok ? r.blob() : Promise.reject()))
+      .then((b) => setFile({ url: (objectUrl = URL.createObjectURL(b)), type: b.type }))
+      .catch(() => setFailed(true));
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [claimId, doc.id, token]);
+
+  const box = "mt-3 overflow-hidden rounded-[var(--radius-control)] bg-[var(--subtle-fill-secondary)]";
+  if (failed) return <p className="mt-2 t-caption text-fg-2">Couldn&apos;t load a preview of this file.</p>;
+  if (!file)
+    return (
+      <div className={`${box} grid h-40 place-items-center`}>
+        <Spinner />
+      </div>
+    );
+  if (file.type.startsWith("image/"))
+    return (
+      <a href={file.url} target="_blank" rel="noreferrer" className={`${box} block`} title="Open full size">
+        {/* eslint-disable-next-line @next/next/no-img-element -- blob URL, next/image can't optimise it */}
+        <img src={file.url} alt={doc.file_name} className="mx-auto max-h-96 w-auto object-contain" />
+      </a>
+    );
+  if (file.type === "application/pdf") return <iframe src={file.url} title={doc.file_name} className={`${box} h-[32rem] w-full`} />;
+  return (
+    <a href={file.url} download={doc.file_name} className="link mt-2 inline-block t-caption">
+      No preview for this file type — download it
+    </a>
   );
 }

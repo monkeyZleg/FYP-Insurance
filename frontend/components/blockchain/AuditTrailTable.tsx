@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CubeRegular, OpenRegular } from "@fluentui/react-icons";
 import type { AuditEvent } from "@/types";
@@ -56,16 +57,14 @@ export default function AuditTrailTable({
               <time className="tabular-nums" dateTime={e.timestamp}>
                 {new Date(e.timestamp).toLocaleString()}
               </time>
-              <a
-                href={`https://sepolia.etherscan.io/tx/${e.txHash}`}
-                target="_blank"
-                rel="noreferrer"
+              <Link
+                href={`/dashboard/tx/${e.txHash}`}
                 className="link inline-flex items-center gap-1 font-mono"
                 title={e.txHash}
               >
                 {e.txHash.slice(0, 10)}…
                 <OpenRegular fontSize={12} aria-hidden />
-              </a>
+              </Link>
             </div>
           </div>
         </li>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { OpenRegular } from "@fluentui/react-icons";
 import { truncateHash } from "@/lib/hash";
 import CopyButton from "@/components/ui/CopyButton";
@@ -5,12 +6,12 @@ import CopyButton from "@/components/ui/CopyButton";
 export default function HashDisplay({
   hash,
   label,
-  etherscanTx,
+  txLink,
   full = false,
 }: {
   hash: string | null | undefined;
   label?: string;
-  etherscanTx?: boolean;
+  txLink?: boolean;
   full?: boolean;
 }) {
   if (!hash) {
@@ -24,11 +25,11 @@ export default function HashDisplay({
         {full ? hash : truncateHash(hash)}
       </code>
       <CopyButton value={hash} label="Copy hash" />
-      {etherscanTx && (
-        <a href={`https://sepolia.etherscan.io/tx/${hash}`} target="_blank" rel="noreferrer" className="link ml-1 inline-flex items-center gap-1 t-caption">
-          Etherscan
+      {txLink && (
+        <Link href={`/dashboard/tx/${hash}`} className="link ml-1 inline-flex items-center gap-1 t-caption">
+          View transaction
           <OpenRegular fontSize={12} aria-hidden />
-        </a>
+        </Link>
       )}
     </span>
   );

@@ -5,6 +5,7 @@ const {
   getAuditTrail,
   verifyDocumentHash,
   getBlockchainClaim,
+  getTransaction,
 } = require("../controllers/blockchainController");
 
 // effectiveStatus/isEligible/getClaim/verifyDocument are public reads
@@ -15,5 +16,6 @@ const anyRole = flexibleAuth("policyholder", "verifier", "admin", "auditor");
 router.get("/audit/:claimId", anyRole, getAuditTrail);
 router.get("/verify/:claimId", anyRole, verifyDocumentHash);
 router.get("/claim/:claimId", anyRole, getBlockchainClaim);
+router.get("/tx/:hash", anyRole, getTransaction);
 
 module.exports = router;

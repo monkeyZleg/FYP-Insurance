@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRole } from "@/hooks/useRole";
 import { apiFetchAuth } from "@/lib/api";
 import { POLICY_TYPE_CONFIG, PLAN_META } from "@/constants/policyPlans";
+import BenefitList from "@/components/policy/BenefitList";
 import {
   canRenew,
   createPolicy,
@@ -386,7 +387,13 @@ function PurchaseFlow() {
                   </p>
                 </div>
               </div>
-              {plan && PLAN_META[plan.planId] && <p className="border-b border-[var(--divider-stroke)] px-5 py-4 t-body text-fg-2">{PLAN_META[plan.planId].coverageSummary}</p>}
+              {plan && PLAN_META[plan.planId] && (
+                <div className="border-b border-[var(--divider-stroke)] px-5 py-4">
+                  <p className="t-body text-fg-2">{PLAN_META[plan.planId].coverageSummary}</p>
+                  <p className="t-caption font-semibold text-fg-2 mt-4 mb-2">What you can receive</p>
+                  <BenefitList benefits={PLAN_META[plan.planId].benefits} />
+                </div>
+              )}
               <dl className="space-y-2.5 px-5 py-4 t-body">
                 <div className="flex justify-between gap-4">
                   <dt className="text-fg-2">Premium (12 months)</dt>

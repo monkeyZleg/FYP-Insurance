@@ -37,7 +37,8 @@ export default function HashIntegrityCheckerPage() {
     try {
       // The server recomputes the hash of the stored form details and files and
       // compares them with the hashes the contract recorded at submission.
-      const { claim } = await apiFetch(`/api/claims/${claimId.trim()}`, {}, token);
+      const id = await resolveClaimId(claimId, token);
+      const { claim } = await apiFetch(`/api/claims/${encodeURIComponent(id)}`, {}, token);
       if (!claim.on_chain_claim_id || !claim.integrity) throw new Error("This claim has not been recorded on-chain yet.");
 
       setResult({
@@ -72,7 +73,7 @@ export default function HashIntegrityCheckerPage() {
               id="claim-id"
               value={claimId}
               onChange={(e) => setClaimId(e.target.value)}
-              placeholder="Paste a database claim ID"
+              placeholder="Claim ID, e.g. #e7e91f5c from the audit trail"
               className="textbox textbox-mono pl-10"
               autoComplete="off"
               spellCheck={false}
@@ -155,4 +156,18 @@ function HashRow({
       </div>
     </div>
   );
+}
+
+/**
+ * The audit trail shows claims as "#" + the first 8 characters of their ID, so
+ * accept that: a short ID is looked up among all claims (auditors can list them).
+ */
+async function resolveClaimId(input: string, token: string | null | undefined) {
+  const typed = input.trim().replace(/^#/, "");
+  if (typed.length >= 20) return typed; // a full Firestore ID
+  const { claims } = await apiFetch("/api/claims/all", {}, token ?? undefined);
+  const matches = (claims as { id: string }[]).filter((c) => c.id.toLowerCase().startsWith(typed.toLowerCase()));
+  if (matches.length === 0) throw new Error(`No claim found with ID #${typed}`);
+  if (matches.length > 1) throw new Error(`#${typed} matches ${matches.length} claims; type more of the ID`);
+  return matches[0].id;
 }

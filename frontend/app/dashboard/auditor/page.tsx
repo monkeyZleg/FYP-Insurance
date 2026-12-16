@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useRole } from "@/hooks/useRole";
@@ -151,16 +152,14 @@ export default function AuditorDashboard() {
                         </td>
                         <td className="hidden md:table-cell">
                           {claim.submit_tx_hash ? (
-                            <a
-                              href={`https://sepolia.etherscan.io/tx/${claim.submit_tx_hash}`}
-                              target="_blank"
-                              rel="noreferrer"
+                            <Link
+                              href={`/dashboard/tx/${claim.submit_tx_hash}`}
                               className="link inline-flex items-center gap-1 font-mono text-[12.5px]"
                               title={claim.submit_tx_hash}
                             >
                               {claim.submit_tx_hash.slice(0, 10)}…
                               <OpenRegular fontSize={12} aria-hidden />
-                            </a>
+                            </Link>
                           ) : (
                             <span className="t-caption text-fg-3">Not recorded</span>
                           )}

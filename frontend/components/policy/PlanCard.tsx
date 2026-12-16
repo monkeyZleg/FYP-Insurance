@@ -2,6 +2,7 @@
 import { ArrowRightRegular, CheckmarkRegular, StarFilled } from "@fluentui/react-icons";
 import { POLICY_TYPE_CONFIG, PLAN_META } from "@/constants/policyPlans";
 import CategoryGlyph from "@/components/ui/CategoryGlyph";
+import BenefitList from "@/components/policy/BenefitList";
 import type { PolicyPlan } from "@/types";
 
 export default function PlanCard({ plan, onSelect, highlight = false }: { plan: PolicyPlan; onSelect?: () => void; highlight?: boolean }) {
@@ -38,6 +39,13 @@ export default function PlanCard({ plan, onSelect, highlight = false }: { plan: 
 
       {meta && (
         <div className="mt-5 flex-1 border-t border-[var(--divider-stroke)] pt-4">
+          <p className="t-caption font-semibold text-fg-2 mb-2">What you can receive</p>
+          <BenefitList benefits={meta.benefits} />
+        </div>
+      )}
+
+      {meta && (
+        <div className="mt-4 border-t border-[var(--divider-stroke)] pt-4">
           <p className="t-caption font-semibold text-fg-2 mb-2">Documents you&apos;ll need for a claim</p>
           <ul className="space-y-1.5">
             {meta.documentChecklist.map((d) => (

@@ -346,7 +346,7 @@ export default function ClaimForm({ onSubmitted }: { onSubmitted?: () => void })
 
               {txHash && (
                 <div className="mt-3">
-                  <HashDisplay hash={txHash} label="Transaction" etherscanTx full />
+                  <HashDisplay hash={txHash} label="Transaction" txLink full />
                 </div>
               )}
 

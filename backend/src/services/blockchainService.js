@@ -1,5 +1,6 @@
 const { ethers } = require("ethers");
-const { getClaimRegistry, getClaimRegistryReadOnly, decodeContractError } = require("./relayerService");
+const path = require("path");
+const { provider, getClaimRegistry, getClaimRegistryReadOnly, decodeContractError } = require("./relayerService");
 const { POLICY_TYPE_ENUM } = require("../constants/policyPlans");
 const { REASON_NAMES } = require("./policyChainService");
 
@@ -170,7 +171,66 @@ async function getClaimAuditTrail(onChainClaimId) {
   return withBlocks.sort((a, b) => a.blockNumber - b.blockNumber);
 }
 
+// Full ABIs from `npx hardhat compile`, to decode any transaction to our contracts
+// (staff MetaMask calls included). shortcut: missing artifacts just leave the call undecoded.
+const CONTRACTS = ["PolicyRegistry", "ClaimRegistry", "ClaimPool", "MYRT"].flatMap((name) => {
+  try {
+    const { abi } = require(path.join(__dirname, `../../../artifacts/contracts/${name}.sol/${name}.json`));
+    return [{ name, iface: new ethers.Interface(abi) }];
+  } catch {
+    return [];
+  }
+});
+const KNOWN_ADDRESSES = {
+  [String(process.env.POLICY_REGISTRY_ADDRESS).toLowerCase()]: "PolicyRegistry",
+  [String(process.env.CLAIM_REGISTRY_ADDRESS).toLowerCase()]: "ClaimRegistry",
+  [String(process.env.CLAIM_POOL_ADDRESS).toLowerCase()]: "ClaimPool",
+};
+
+const plainArgs = (fragment, args) =>
+  Object.fromEntries(fragment.inputs.map((input, i) => [input.name || `arg${i}`, String(args[i])]));
+
+function decode(kind, data, topics) {
+  for (const { name, iface } of CONTRACTS) {
+    try {
+      const parsed = kind === "call" ? iface.parseTransaction({ data }) : iface.parseLog({ data, topics });
+      if (parsed) return { contract: name, name: parsed.name, args: plainArgs(parsed.fragment, parsed.args) };
+    } catch {
+      /* not this contract's */
+    }
+  }
+  return null;
+}
+
+/** A transaction on the configured chain, decoded: the in-app replacement for a block explorer. */
+async function getTransactionDetails(hash) {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new ChainError("InvalidHash", "Not a transaction hash");
+  const [tx, receipt, network] = await Promise.all([
+    provider.getTransaction(hash),
+    provider.getTransactionReceipt(hash),
+    provider.getNetwork(),
+  ]);
+  if (!tx) return null;
+  const block = receipt && (await provider.getBlock(receipt.blockNumber));
+
+  return {
+    hash,
+    chainId: Number(network.chainId),
+    status: !receipt ? "Pending" : receipt.status === 1 ? "Success" : "Failed",
+    blockNumber: receipt?.blockNumber ?? null,
+    timestamp: block ? new Date(block.timestamp * 1000).toISOString() : null,
+    from: tx.from,
+    to: tx.to,
+    toName: KNOWN_ADDRESSES[String(tx.to).toLowerCase()] || null,
+    value: ethers.formatEther(tx.value),
+    gasUsed: receipt ? String(receipt.gasUsed) : null,
+    call: decode("call", tx.data),
+    events: (receipt?.logs || []).map((log) => ({ address: log.address, ...(decode("log", log.data, log.topics) || { name: null }) })),
+  };
+}
+
 module.exports = {
+  getTransactionDetails,
   submitClaimOnChain,
   getClaimOnChain,
   getClaimsOnChain,
